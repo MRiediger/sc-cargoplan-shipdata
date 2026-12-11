@@ -103,11 +103,13 @@ def model_changes(holo_ships: dict[str, dict], catalog: dict, chosen: set[str]) 
 
 
 def nothing_changed(changes: ShipChanges, models: ModelChanges, back: list[str], order_changed: list[str],
-                    import_stops: list[str]) -> bool:
+                    import_stops: list[str], name_changed: list[str]) -> bool:
     """True when a run has nothing to release (heartbeat only, SD9). `changes.gone` holds the newly gone ships only
     (split_gone). Besides changed, new and newly gone ships and changed or new models, these count (T12.2 P4): ships back
     in the catalog (the manifest must clear missingSince / follows even if the file is the same), another grid order and
     import stops (overlap, hand check, a grid without transform and no override) - the import writes no file for them,
-    so the files alone would look the same and the stop would vanish."""
+    so the files alone would look the same and the stop would vanish. Likewise a catalog name changed with the same file
+    id (SD15, rules.name_changes): the import keeps the file's name, verify stops on it. The id map itself is never
+    compared (condition C, like source): a release without ids, or a new GUID alone, is no change."""
     return not (changes.changed or changes.new or changes.gone or models.changed or models.new or back or order_changed
-                or import_stops)
+                or import_stops or name_changed)

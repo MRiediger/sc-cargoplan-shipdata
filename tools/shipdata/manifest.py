@@ -36,7 +36,9 @@ def build(stage: Path, *, data_version: str, generated_at: str, motherlode: dict
     """holo_ships: slug -> {model, rawSha256, budget, triangles, edges, passed, fails, metrics}; file, bytes and sha256 are taken
     from stage/<slug>.holo, which is also the asset's name. None is the kill switch (holo: null). ships: id -> {missingSince, follows, orderKeys}; source,
     modelKey and racksSha256 come from the ship file; orderKeys (the catalog's grid order, SD2) from `ships` too, None when
-    the order is not known (a ship not written from a catalog yet). hauling: the section of the two hauling files in the
+    the order is not known (a ship not written from a catalog yet); ids = {guid, rsiId, name}, the id map of SD15 (never
+    in a ship file: the app's ShipDto disallows unknown fields; its manifest reader skips them), None when not known.
+    hauling: the section of the two hauling files in the
     stage (hauling.check.section), None when this release has none (written as null)."""
     holo = None
     if holo_ships is not None:
@@ -53,7 +55,7 @@ def build(stage: Path, *, data_version: str, generated_at: str, motherlode: dict
         extra = ships.get(path.stem, {})
         entries[path.stem] = {'source': doc.get('source'), 'modelKey': doc.get('modelKey'), 'racksSha256': racks_hash(doc),
                               'orderKeys': extra.get('orderKeys'), 'missingSince': extra.get('missingSince'),
-                              'follows': extra.get('follows')}
+                              'follows': extra.get('follows'), 'ids': extra.get('ids')}
     return {'dataVersion': data_version, 'schemaVersion': SCHEMA_VERSION, 'generatedAt': generated_at,
             'builtFrom': {'motherlode': motherlode, 'appTag': app_tag, 'pipelineCommit': pipeline_commit, 'tools': tools},
             'assets': {'ships': SHIPS_ZIP}, 'files': {rel: sha256(stage / rel) for rel in data_files(stage)}, 'holo': holo,
@@ -86,11 +88,26 @@ def read(path: Path) -> dict:
             and isinstance(h[k].get('sha256'), str) for k, f in HAULING_FILES.items())):
         raise ManifestError((f'{path}: hauling must be null or {{schemaVersion, templates, positions}} with the flat files '
                              f"{', '.join(HAULING_FILES.values())}, is {h!r}")[:300])
+    # SD15, addendum to SD2: optional (releases before SD-B have none), null or {guid, rsiId, name}.
+    bad_ids = [s for s, e in sorted(m['ships'].items()) if not ids_ok(e.get('ids'))]
+    if bad_ids:
+        raise ManifestError(f'{path}: ids: {", ".join(bad_ids[:8])} (each null or {{guid: string|null, rsiId: whole number|null, '
+                            'name: string|null}})')
     bad_order = [s for s, e in sorted(m['ships'].items()) if 'orderKeys' not in e or not (
         e['orderKeys'] is None or (isinstance(e['orderKeys'], list) and all(isinstance(k, str) for k in e['orderKeys'])))]
     if bad_order:
         raise ManifestError(f'{path}: orderKeys: {", ".join(bad_order[:8])} (each a list of strings or null)')
     return m
+
+
+def ids_ok(v: object) -> bool:
+    if v is None:
+        return True
+    if not isinstance(v, dict):
+        return False
+    rsi = v.get('rsiId')
+    return ((v.get('guid') is None or isinstance(v['guid'], str)) and (v.get('name') is None or isinstance(v['name'], str))
+            and (rsi is None or (isinstance(rsi, int) and not isinstance(rsi, bool))))
 
 
 def check(stage: Path, m: dict, holograms: bool = True) -> list[str]:

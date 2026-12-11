@@ -120,10 +120,12 @@ def join(api: dict, page_ships: list) -> tuple[dict, list[str]]:
     """The catalog: the API's ships as they come, modelUrl joined by className. Returns it and the notes for the log."""
     check_api(api)
     models = {class_name(p['modelUrl']): p['modelUrl'] for p in page_ships if p.get('modelUrl')}
+    pages = {p.get('className') or class_name(p.get('modelUrl') or ''): p for p in page_ships}
     notes, joined, ships = [], set(), []
     for s in api['ships']:
         ship = {k: v for k, v in s.items() if k != 'modelUrl'}
         cls = s.get('className')
+        ship['ids'] = catalog_ids(s, pages.get(cls) if cls else None)
         if cls and cls in models:
             ship['modelUrl'] = models[cls]
             joined.add(cls)
@@ -177,6 +179,18 @@ def id_report_text(r: dict) -> str:
     a = r['agree']
     return (f"API id fields: {shown}; joined with the page by className {r['joined']}/{r['ships']}: "
             f"API id = page guid {a['apiIdIsPageGuid']}, API rsiId = page id {a['apiRsiIdIsPageId']}")
+
+
+def catalog_ids(api_ship: dict, page_ship: dict | None) -> dict:
+    """One ship's entry of the id map (SD15): guid = the API's id when it has the GUID format (so since 10 Dec, run
+    48818099320), else the page's guid (saved answers from before); rsiId = the API's rsiId when it is a whole number;
+    name = the catalog name. What is missing stays None - never guessed, nothing parsed: the page's id is not taken as
+    rsiId, a number is never a GUID."""
+    def guid(v: object) -> str | None:
+        return v if isinstance(v, str) and GUID.match(v) else None
+    rsi = api_ship.get('rsiId')
+    return {'guid': guid(api_ship.get('id')) or guid((page_ship or {}).get('guid')),
+            'rsiId': rsi if isinstance(rsi, int) and not isinstance(rsi, bool) else None, 'name': api_ship.get('name')}
 
 
 def load_saved(folder: Path) -> tuple[dict, list]:

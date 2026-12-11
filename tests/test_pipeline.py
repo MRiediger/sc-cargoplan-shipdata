@@ -202,7 +202,7 @@ def test_a_catalog_with_ids_against_a_release_without_ids_is_no_change(tmp_path:
     has none - nothing changed, no heartbeat turns into a release of 102 changed ships."""
     root = setup(tmp_path)
     previous = seed(tmp_path, root)
-    assert 'ids' not in json.loads((previous / 'manifest.json').read_text(encoding='utf-8'))['ships']['alpha']
+    assert json.loads((previous / 'manifest.json').read_text(encoding='utf-8'))['ships']['alpha'].get('ids') is None
     for args in (('fetch', '--saved', str(saved(tmp_path, 'saved', [ALPHA, GONE]))), ('diff', '--previous', str(previous))):
         r = run(root, *args)
         assert r.returncode == 0, f'{args[0]}: {r.stdout[-3000:]}{r.stderr[-3000:]}'
