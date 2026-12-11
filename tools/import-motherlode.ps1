@@ -10,8 +10,13 @@
 #   - -PreviousOrder: grid order compared with the last release's orderKeys, not an older catalog (T12.1b, SD2).
 # Usage: pwsh tools/import-motherlode.ps1 -Catalog <catalog.json> [-PreviousOrder <id -> orderKeys json>] [-ShipsFolder <folder>]
 #        [-Outlines <outlines.json>] [-ModelMap <model-map.csv>] [-KeyMap <className,modelKey csv>] [-Report <report.json>]
-#        [-Create]
+#        [-Create] | pwsh tools/import-motherlode.ps1 -Catalog <catalog.json> -Report <ids.json> -IdsOnly
 #   Writes every ship whose file differs from what the catalog gives; a ship already in sync stays byte for byte.
+#   File id (SD15): the catalog name without marks ("Hyun" for the name with u-macron), in lower case, every run of other
+#   characters one '_' ($IdOverrides first). Two records on one id with the same className, name key and racks are one
+#   ship: the record whose name carries marks is written, the other is reported 'duplicate'; any other pair is a hand check
+#   and the id is not written. Every report entry names the record's catalog name (name). -IdsOnly writes only
+#   [{name, id}] for every catalog ship to -Report (the slug test against the pin).
 #   Per rack: origin, grid, stackAxis, rotation (only real angles, D91), maxCrateSize = min(maxContainerScu, the file's
 #   value or what the grid takes); a minimum the catalog doesn't name stays. Rack ids, order and position stay (saved plans
 #   name racks by id). Hand-written notes stay; the arrangement phrases of the retired Fleetyards import become "rack positions
@@ -43,7 +48,8 @@ param(
     [string]$ModelMap,
     [string]$KeyMap,
     [string]$Report,
-    [switch]$Create
+    [switch]$Create,
+    [switch]$IdsOnly
 )
 $ErrorActionPreference = 'Stop'
 if (-not $ShipsFolder) {
@@ -110,9 +116,25 @@ function Format-Number([double]$Value, [string]$Format = '0.##') {
     $Value.ToString($Format, $Invariant)
 }
 
+# The text without marks: decomposed per NFD, characters of class Mn dropped ("Hy<u-macron>n" -> "Hyun", SD15), as the
+# app's ShipDuplicate.NameKey (D137). Sources: https://learn.microsoft.com/dotnet/api/system.string.normalize,
+# https://learn.microsoft.com/dotnet/api/system.globalization.unicodecategory (NonSpacingMark = Mn).
+function Remove-Marks([string]$Text) {
+    $sb = New-Object System.Text.StringBuilder
+    foreach ($c in $Text.Normalize([Text.NormalizationForm]::FormD).ToCharArray()) {
+        if ([Globalization.CharUnicodeInfo]::GetUnicodeCategory($c) -ne [Globalization.UnicodeCategory]::NonSpacingMark) { [void]$sb.Append($c) }
+    }
+    $sb.ToString()
+}
+
+# Name key of a ship across runs (SD15, app D137): without marks and white space, in upper case; punctuation stays.
+function Get-NameKey([string]$Name) {
+    ((Remove-Marks $Name) -replace '\s', '').ToUpperInvariant()
+}
+
 function Get-ShipId([string]$Name) {
     if ($IdOverrides.ContainsKey($Name)) { return $IdOverrides[$Name] }
-    $id = ($Name.ToLowerInvariant() -replace '[^a-z0-9]+', '_').Trim('_')
+    $id = ((Remove-Marks $Name).ToLowerInvariant() -replace '[^a-z0-9]+', '_').Trim('_')
     if ($id -cnotmatch $IdPattern) { throw "Catalog ship '$Name': id '$id' is not lowercase snake_case." }
     $id
 }
@@ -270,7 +292,7 @@ function Convert-Notes([string]$Notes) {
 function Convert-Ship([object]$Entry, [string]$Id, [object]$Context) {
     $grids = @(for ($g = 0; $g -lt @($Entry.grids).Count; $g++) { ConvertFrom-Grid @($Entry.grids)[$g] "$($Entry.name) grid $($g + 1) ($(@($Entry.grids)[$g].name))" })
     $out = [pscustomobject]@{ Id = $Id; Status = ''; Detail = ''; Text = $null; Lines = [System.Collections.Generic.List[string]]::new(); Module = $null
-        ClassName = [string]$Entry.className; Slug = $null; Shift = $null; AnchorsKept = $false }
+        ClassName = [string]$Entry.className; Slug = $null; Shift = $null; AnchorsKept = $false; Racks = $null }
     $path = Join-Path $ShipsFolder "$Id.json"
     $exists = Test-Path -LiteralPath $path -PathType Leaf
     if (@($grids | Where-Object { -not $_.Placed }).Count) {
@@ -373,6 +395,7 @@ function Convert-Ship([object]$Entry, [string]$Id, [object]$Context) {
             stackAxis = $g.StackAxis; maxCrateSize = $newMax; minCrateSize = $min
         }
     })
+    $out.Racks = $racks
     $out.Lines.Insert(0, ('shift    {0,-28} s=[{1}, {2}, {3}] cells' -f $Id, (Format-Number $shift[0] '0.000'), (Format-Number $shift[1] '0.000'), (Format-Number $shift[2] '0.000')))
 
     $total = ($racks | Measure-Object capacityScu -Sum).Sum
@@ -475,14 +498,29 @@ function Read-Catalog([string]$Path) {
 }
 
 try {
-    if (-not (Test-Path -LiteralPath $ShipsFolder -PathType Container)) { throw "Ships folder not found: $ShipsFolder" }
     # Not $catalog: names are case-insensitive, and the [string] parameter $Catalog would turn the object into text.
     $data = Read-Catalog $Catalog
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    if ($IdsOnly) {
+        # The file id of every catalog ship and nothing else (the slug test against the pin, SD-B): no folder is read.
+        if (-not $Report) { throw '-IdsOnly writes its ids to -Report, which is missing.' }
+        $rows = @(foreach ($entry in @($data.ships)) { [ordered]@{ name = [string]$entry.name; id = Get-ShipId ([string]$entry.name) } })
+        [System.IO.File]::WriteAllText($Report, (ConvertTo-Json -InputObject $rows -Depth 2), $utf8)
+        "$($rows.Count) ids written to $Report"
+        exit 0
+    }
+    if (-not (Test-Path -LiteralPath $ShipsFolder -PathType Container)) { throw "Ships folder not found: $ShipsFolder" }
     $context = [pscustomobject]@{ GameBuild = [string]$data.gameBuild; UpdatedAt = [string]$data.updatedAt }
+    # Records that give an id already taken wait in $others: after the conversion they are one ship or a hand check (SD15).
     $entries = [ordered]@{}
+    $others = @{}
     foreach ($entry in @($data.ships)) {
         $id = Get-ShipId ([string]$entry.name)
-        if ($entries.Contains($id)) { throw "Ship id '$id' comes from both '$($entries[$id].name)' and '$($entry.name)'." }
+        if ($entries.Contains($id)) {
+            if (-not $others.ContainsKey($id)) { $others[$id] = [System.Collections.Generic.List[object]]::new() }
+            $others[$id].Add($entry)
+            continue
+        }
         $entries[$id] = $entry
     }
     # The model's floor per slug, in metres below its origin: only outlines made from the model carry it (D93).
@@ -508,12 +546,36 @@ try {
     $statusLines = [System.Collections.Generic.List[string]]::new()
     $detailLines = [System.Collections.Generic.List[string]]::new()
     $writes = @{}
-    $counts = [ordered]@{ same = 0; updated = 0; created = 0; new = 0; kept = 0; handcheck = 0; order = 0 }
+    $counts = [ordered]@{ same = 0; updated = 0; created = 0; new = 0; kept = 0; handcheck = 0; order = 0; duplicate = 0 }
+    $duplicates = [System.Collections.Generic.List[object]]::new()
     $anchorsKept = 0
     $mapLines = [System.Collections.Generic.List[string]]::new()
     $reportEntries = [System.Collections.Generic.List[object]]::new()
     foreach ($id in $ids) {
         $result = Convert-Ship $entries[$id] $id $context
+        foreach ($other in @(if ($others.ContainsKey($id)) { $others[$id] })) {
+            # Two records of one ship (SD15): same className (so modelKey), name key and racks - the comparison of the
+            # rule "racks were equal". One file; the record whose name carries marks stays, the spelling the slug was
+            # folded from. Anything else is a hand check and nothing is written for the id.
+            $second = Convert-Ship $other $id $context
+            $first = $entries[$id]
+            $same = ([string]$first.className -ceq [string]$other.className) -and
+                ((Get-NameKey "$($first.manufacturer) $($first.name)") -ceq (Get-NameKey "$($other.manufacturer) $($other.name)")) -and
+                $null -ne $result.Racks -and $null -ne $second.Racks -and
+                ((ConvertTo-Json -InputObject @($result.Racks) -Depth 6 -Compress) -ceq (ConvertTo-Json -InputObject @($second.Racks) -Depth 6 -Compress))
+            if (-not $same) {
+                $result.Status = 'handcheck'
+                $result.Detail = "two catalog records give id '$id': '$($first.name)' ($($first.className)) and '$($other.name)' ($($other.className)) differ in className, name or racks (not written)"
+                $result.Text = $null; $result.Module = $null
+                break
+            }
+            $marked = { param($e) [string]$e.name -cmatch '[^\x00-\x7F]' }
+            $dropped = $other
+            if ((& $marked $other) -and -not (& $marked $first)) { $entries[$id] = $other; $result = $second; $dropped = $first }
+            $duplicates.Add([ordered]@{ id = $id; status = 'duplicate'; name = [string]$dropped.name
+                detail = "same ship as '$($entries[$id].name)' (className, name and racks equal): one file"
+                className = [string]$dropped.className; modelKey = $null; shift = $null; anchorsKept = $false; orderKeys = $null })
+        }
         $now = $null
         if ($result.Status -in 'updated', 'created', 'same') {
             $now = @($entries[$id].grids | ForEach-Object { if ($null -ne $_.transform) { (ConvertFrom-Grid $_ 'order').OrderKey } else { '' } })
@@ -530,8 +592,8 @@ try {
             if ($result.Module) { Move-Modules $id $result.Module $writes $detailLines }
         }
         $counts[$result.Status]++
-        $reportEntries.Add([ordered]@{ id = $id; status = $result.Status; detail = $result.Detail; className = $result.ClassName
-            modelKey = $result.Slug; shift = $result.Shift; anchorsKept = [bool]$result.AnchorsKept; orderKeys = $now })
+        $reportEntries.Add([ordered]@{ id = $id; status = $result.Status; name = [string]$entries[$id].name; detail = $result.Detail
+            className = $result.ClassName; modelKey = $result.Slug; shift = $result.Shift; anchorsKept = [bool]$result.AnchorsKept; orderKeys = $now })
         $statusLines.Add(('{0,-10} {1,-30} {2}' -f $result.Status, $id, $result.Detail))
         foreach ($line in $result.Lines) { $detailLines.Add($line) }
         if ($result.Status -in 'updated', 'created', 'same') {
@@ -541,16 +603,20 @@ try {
             }
         }
     }
+    foreach ($d in $duplicates) {
+        $counts.duplicate++
+        $reportEntries.Add($d)
+        $statusLines.Add(('{0,-10} {1,-30} {2}: {3}' -f 'duplicate', $d.id, $d.name, $d.detail))
+    }
     foreach ($path in @(Get-ChildItem -LiteralPath $ShipsFolder -Filter '*.json' | Sort-Object Name)) {
         if (-not $entries.Contains($path.BaseName)) {
             $statusLines.Add(('{0,-10} {1,-30} {2}' -f 'absent', $path.BaseName, 'not in the catalog, stays as it is'))
-            $reportEntries.Add([ordered]@{ id = $path.BaseName; status = 'absent'; detail = 'not in the catalog, stays as it is'
+            $reportEntries.Add([ordered]@{ id = $path.BaseName; status = 'absent'; name = $null; detail = 'not in the catalog, stays as it is'
                 className = $null; modelKey = $null; shift = $null; anchorsKept = $false; orderKeys = $null })
         }
     }
 
     # Written only after every ship converted: an error above leaves the folder as it was.
-    $utf8 = New-Object System.Text.UTF8Encoding $false
     foreach ($path in $writes.Keys) {
         [System.IO.File]::WriteAllText($path, $writes[$path], $utf8)
     }

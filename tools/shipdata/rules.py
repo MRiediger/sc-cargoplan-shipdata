@@ -76,6 +76,8 @@ def import_findings(entries: list[dict], overrides: dict[str, dict]) -> list[Fin
             out.append(Finding('overlap' if detail.startswith('grids overlap') else 'handcheck', sid, detail, True))
         elif status == 'order':
             out.append(Finding('order', sid, detail, True))
+        elif status == 'duplicate':
+            out.append(Finding('duplicate', sid, f"catalog record '{e.get('name')}': {detail}", False))
         elif status == 'kept':
             if sid in overrides:
                 out.append(Finding('no-transform', sid, f"stays as it is (overrides.json: {overrides[sid].get('reason', '')})", False))
