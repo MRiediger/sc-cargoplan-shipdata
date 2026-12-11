@@ -41,6 +41,41 @@ def test_the_manifest_hashes_every_file_and_checks_clean(tmp_path: Path) -> None
     assert manifest.check(s, m) == []
 
 
+IDS = {'guid': '153f546b-0000-4000-8000-000000000001', 'rsiId': 330, 'name': 'Alpha'}
+
+
+def test_the_id_map_goes_into_the_ships_section_and_reads_back(tmp_path: Path) -> None:
+    """SD15, addendum to SD2: ships.<id>.ids = {guid, rsiId, name} | null - never in the ship files (the app's ShipDto
+    disallows unknown fields; its manifest reader skips them and reads no ships section)."""
+    s = stage(tmp_path)
+    m = manifest.build(s, data_version='ships-2026.12.1', generated_at='2026-12-11T00:00:00Z',
+                       motherlode={'gameBuild': '4.10.3-LIVE.1', 'updatedAt': '2026-11-12'}, app_tag='v0.5.1',
+                       pipeline_commit='abc1234', tools={}, holo_ships=HOLO,
+                       ships={'alpha': {'missingSince': None, 'follows': None, 'orderKeys': None, 'ids': IDS}})
+    assert m['ships']['alpha']['ids'] == IDS
+    assert 'guid' not in (s / 'ships' / 'alpha.json').read_text(encoding='utf-8')
+    manifest.write(tmp_path / 'manifest.json', m)
+    assert manifest.read(tmp_path / 'manifest.json')['ships']['alpha']['ids'] == IDS
+
+
+def test_a_manifest_without_ids_stays_readable_and_builds_null(tmp_path: Path) -> None:
+    s = stage(tmp_path)
+    m = build(s, HOLO)
+    assert m['ships']['alpha']['ids'] is None
+    del m['ships']['alpha']['ids']                     # every release before SD-B
+    manifest.write(tmp_path / 'manifest.json', m)
+    assert 'ids' not in manifest.read(tmp_path / 'manifest.json')['ships']['alpha']
+
+
+@pytest.mark.parametrize('bad', [dict(IDS, guid=153), dict(IDS, rsiId='330'), dict(IDS, rsiId=True), 'x', dict(IDS, name=1)])
+def test_ids_out_of_format_are_refused(tmp_path: Path, bad: object) -> None:
+    m = build(stage(tmp_path), HOLO)
+    m['ships']['alpha']['ids'] = bad
+    manifest.write(tmp_path / 'manifest.json', m)
+    with pytest.raises(manifest.ManifestError, match='ids'):
+        manifest.read(tmp_path / 'manifest.json')
+
+
 def test_a_changed_file_is_a_problem(tmp_path: Path) -> None:
     s = stage(tmp_path)
     m = build(s, HOLO)

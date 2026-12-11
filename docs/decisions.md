@@ -55,6 +55,7 @@ Architekturentscheidungen der Schiffsdaten-Pipeline mit ihren Abwägungen, numme
 - **Entscheidung:** **Verschwunden** heißt nie löschen: das Schiff behält seinen letzten Stand und Holo, `missingSince` = Datum des ersten Laufs ohne es; nach 3 Läufen eine Backlog-Zeile. **Variante:** steht die Basis-`className` noch im Katalog und waren die Racks im letzten Manifest hash-gleich zur Basis (`racksSha256`), folgt sie der Basis (`follows`); sonst `missingSince`. **Stopp:** mehr als **3** neu Verschwundene ohne Basis → PR-Pfad. **Wieder da (E1, 18.11.):** steht ein Schiff wieder im Katalog, werden `missingSince` und `follows` `null`, und es läuft wie jedes andere Schiff durch `diff`, Build und Judge (bei Quellwechsel Fall 4 in SD5).
 - **Gegenargument:** Die Schwelle 3 ist gesetzt, nicht gemessen: am 17.11. 0 ohne Basis, ein Massenabgang (Seite kaputt, halber Katalog) stoppt. Ein Schiff, das monatelang fehlt, zeigt der Hauler weiter mit altem Stand, ohne Hinweis in der App.
 - **Konsequenz:** Der Lauf zerstört nie einen gültigen Stand (A11). „Wieder da“ fehlt in den 14 Regeln von T12.1 und kommt in T12.1b mit Test; F7C ist der Live-Fall.
+- **Addendum SD15 (11.12.2026):** Die Stopp-Schwelle „mehr als 3“ entfällt; jedes neu verschwundene Schiff ohne Basis stoppt. „Verschwunden“, „Variante“ und „wieder da“ gelten weiter; vor ihnen stehen die Regeln „merged“ und „rename“ aus SD15.
 
 ## SD7 – `actions/cache` und Fork-PRs: der Katalog liegt nie im Cache
 
@@ -120,3 +121,72 @@ Architekturentscheidungen der Schiffsdaten-Pipeline mit ihren Abwägungen, numme
 - **Gegenargument:** Spieldaten sind CIG-Material wie die Holos, und zwischen Spiel und uns steht eine Drittextraktion: hören octfx oder das Wiki auf, bekommt der nächste Build keine Templates, bis der Exit-Plan (App-D119: Scans, UEX) greift. Das Rohformat ist kein veröffentlichter API-Vertrag und kann sich mit dem Dumper ändern; die `MaxScu`-Regel ist nachgebaut. Der Monatstakt hinkt einem Patch bis zu einen Monat hinterher. Weitertragen ist stiller als `null` (daher E1). Ein Hauling-only-Release kostet ≈ 11 min Gate für unveränderte Schiffe. Die Alias-Tabelle ist Handpflege; sie wächst nur mit neuen Orten, und jede Lücke kommt als PR.
 - **Konsequenz:** Paket `tools/shipdata/hauling/`, `run.py hauling` und `hauling-pr`, Job `hauling-pr`, Manifest-Abschnitt `hauling` (SD2-Addendum). Kein API-Fallback gebaut (A4), Backlog-Zeile mit Anlass. Erster Lauf (lokal, Pin `f182b7f`): 587 Templates, 157 Positionen, 62 Aliase (24 `drop`), 0 Lücken, 570 973 + 42 563 B.
 - **Addendum H1 (22.11., Dry-Run 45004552167, Freigabe Claude.ai):** **Ein stellar-Pool, den nur `drop`s leeren würden, ist eine Lücke** (`stage.emptied_by_drops`): `failed`, Lücken-PR mit jedem Namen dieses Pools („its drop empties the … of a stellar template“). Planetary- und local-Pools dürfen leer werden (Räume, Höhlen ohne Position); ein stellar-Pool, der einen Ort behält, bleibt. Befund des Laufs, akzeptiert: 34 stellar-Drops in drei Templates (Stanton4 Exp Direct Medium 9→1, Stanton1 Exp Direct Medium 51→28, Stanton3 Senior Medium 19→9), keine Station, kein leerer Pool. Gegenargument: Der Vorschlag ist für solche Namen meist wieder ein `drop` (kein Kandidat); merged Martin ihn unverändert, scheitert der nächste Lauf erneut – laut, aber erst durch eine Entscheidung im PR (Alias auf einen Ort oder Regel ändern) zu lösen.
+
+## SD15 – Id-Wechsel bei Motherlode: Schlüssel, Id-Karte im Manifest, merged, rename, Verschwinden ab 1
+
+- **Kontext:** Motherlode hat am 10.12.2026 die `id` jedes Schiffs auf eine GUID umgestellt, die frühere RSI-Id steht
+  in `rsiId`. Belegt im Dispatch 48818099320: `id` str 102/102 im GUID-Format, `rsiId` int 100 / null 2, gleich der
+  Seiten-`guid` bzw. -`id`. SD-A (`docs/sd-a-abruf.md`) zeigte:
+  - Die Pipeline las die `id` nie, die Datei-Id kam aus `Get-ShipId(name)`, und aus „Hyūn“ wurde `hy_n`.
+  - Eine Umbenennung kam als neu + verschwunden an, gestoppt wurde erst ab 4 (SD6).
+  - `ships-2026.12` trug `hyun` (SD6-Rest) und `hy_n`.
+  - Die App lehnt unbekannte Felder in Schiffsdateien ab (`ShipJsonContext`, `Disallow`). Ihr Manifest-Leser steht
+    seit v0.6.0 auf `Skip` und liest kein `ships`-Element.
+- **Optionen:**
+  - Schlüssel: GUID, `rsiId` oder `modelKey` + Name.
+  - Id-Karte: Manifest, eigenes Asset `ids.json` oder `state/ids.json`.
+  - Dedupe: „neuerer“ Datensatz (es gibt kein Datum je Schiff), gleiche Racks oder immer Stopp.
+  - Schwelle für „verschwunden“: 3 oder 0.
+  - Umbenennung: alte Datei behalten oder entfernen.
+- **Entscheidung:**
+  - **Schlüssel über Läufe ist `modelKey` + Name-Key.** Der Name-Key ist NFD ohne Mn, ohne Leerzeichen, groß, wie
+    App-D137 (`rules.name_key`, `Get-NameKey`). GUID und `rsiId` werden mitgeführt, nie als Schlüssel genutzt.
+  - **Die Datei-Id faltet Diakritika** (`Remove-Marks` vor `Get-ShipId`). Gegen die 110 Dateien von `ships-2026.12`
+    verschiebt das genau `hy_n → hyun` (Test). Jede weitere Verschiebung macht den Test rot; dann kommt die Id-Karte
+    als Slug-Fixierung, keine neue Regel.
+  - **Id-Karte im Manifest** als `ships.<id>.ids = {guid, rsiId, name} | null` (Addendum zu SD2), nie in einer
+    Schiffsdatei:
+    - `guid` aus der API-`id`, wenn sie eine GUID ist, sonst aus der Seiten-`guid`;
+    - `rsiId` nur aus der API;
+    - was fehlt, bleibt `null`, geraten wird nichts.
+  - **Die Id-Karte bleibt im Diff unverglichen**, wie `source` (Bedingung C). Der erste Lauf meldet also nicht 102
+    Schiffe als geändert.
+  - **Regeln in `verify`, in dieser Reihenfolge**, für jedes neu verschwundene Schiff G:
+    1. **merged:** Ein anwesendes Schiff hat denselben `modelKey` und Name-Key. Dann wird `G.json` entfernt, im Report
+       steht `merged`, es gibt weder `missingSince` noch `follows` (K3 aus SD-A).
+    2. **rename:** Ein in diesem Lauf angelegtes Schiff hat denselben `modelKey` und einen anderen Name-Key → **Stopp**.
+       Ebenso **Stopp**, wenn derselbe Slug einen anderen Namen trägt als `ids.name` des letzten Release; das zählt
+       auch im Diff als Änderung.
+    3. **Variante:** wie in SD6.
+    4. **verschwunden** ohne Basis → **Stopp** je Schiff.
+  - **Id-Notices:**
+    - die erste GUID eines Schiffs → „id recorded“;
+    - eine neue GUID → „id changed“, kein Stopp;
+    - ein Katalog-Schiff ohne GUID → **Stopp**;
+    - `rsiId: null` → kein Stopp.
+
+    Ein Id-Wechsel allein löst kein Release aus.
+  - **Dedupe:** Zwei Datensätze auf einer Datei-Id mit gleicher `className`, gleichem Name-Key und gleichen Racks (der
+    Vergleich von „racks were equal“) ergeben eine Datei. Es bleibt der Datensatz, dessen Name Diakritika trägt;
+    Notice `duplicate`. Jedes andere Paar ist ein `handcheck` (Stopp), die Id wird nicht geschrieben, statt `throw`.
+- **Gegenargument:**
+  - **H1:** Mit der Schwelle 0 kostet jedes Flackern upstream einen PR (Beispiel 600i EE: weg am 18.11., zurück am
+    11.12.).
+  - **H3, bekannte Kante:** Der Name-Key faltet keine Satzzeichen. „Hull-A“ → „Hull A“ bei gleichem Slug ergibt einen
+    Rename-Stopp. Das ist hinnehmbar und wird nicht behoben.
+  - Bei einer Umbenennung bleibt die alte Datei nach SD6 stehen (`missingSince` oder `follows`). Mit dem Merge des PR
+    wird ein Rest wie `hy_n` veröffentlicht.
+  - Die Id-Karte im Manifest ändert dessen Format. Ein Manifest-Leser der App, der künftig `ships` liest, muss `ids`
+    dulden.
+  - Der Name-Key in Python faltet `ß` zu `SS`, .NET nicht; kein Schiffsname hat eins.
+- **Konsequenz:**
+  - Code: `rules.merges`, `rename_findings`, `name_changes`, `id_findings`, `gone_without_base` (ersetzt
+    `too_many_gone`); `fetch.catalog_ids`, `fetch.id_report` (Feldbericht in `fetch.json`, ohne Werte);
+    `import-motherlode.ps1` mit `-IdsOnly` und dem Report-Feld `name`; `manifest.ids_ok`.
+  - Der Schedule läuft wieder.
+  - Der erste Lauf danach meldet ≈ 101 Notices „id recorded“ und `merged hy_n`, das Release trägt eine Hyūn-Datei
+    `hyun.json` (SD-C).
+  - **Offene Folgeentscheidung (H2), nicht gebaut (A4):** Beim ersten echten Rename entscheidet Martin zwischen:
+    - die Datei des alten Namens bleibt als Alias (`follows: N`, Daten des neuen Schiffs, damit alte Ids in
+      settings.json weiter laden);
+    - sie wird entfernt wie `hy_n`.

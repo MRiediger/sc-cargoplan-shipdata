@@ -93,6 +93,8 @@ def fetch_stage(p: Paths, log: Reporter, saved: Path | None, catalog_only: bool)
     save_json(p.w('catalog.json'), catalog)
     for n in notes:
         log.line(n)
+    ids = fetch.id_report(api, page)            # SD-B step 2: names, types and counts of the id fields, no values
+    log.line(fetch.id_report_text(ids))
     with_url = sum(1 for s in catalog['ships'] if s.get('modelUrl'))
     models: dict[str, dict] = {}
     if not catalog_only:
@@ -100,7 +102,7 @@ def fetch_stage(p: Paths, log: Reporter, saved: Path | None, catalog_only: bool)
         requests['model'] = sum(1 for m in models.values() if m['status'] != 'cached')
     unavailable = {c: m for c, m in models.items() if m['status'] == 'unavailable'}
     save_json(p.w('fetch.json'), {'gameBuild': catalog['gameBuild'], 'updatedAt': catalog['updatedAt'], 'origin': origin,
-                                  'catalogOnly': catalog_only, 'requests': requests, 'models': models})
+                                  'catalogOnly': catalog_only, 'requests': requests, 'models': models, 'apiFields': ids})
     for k, v in requests.items():
         log.num(f'fetch.requests.{k}', v)
     log.num('fetch.ships', len(catalog['ships']))
@@ -108,7 +110,8 @@ def fetch_stage(p: Paths, log: Reporter, saved: Path | None, catalog_only: bool)
     counts = {s: sum(1 for m in models.values() if m['status'] == s) for s in ('cached', 'fetched', 'unavailable')}
     log.say('fetch', f"catalog from {origin}; {'no models (--catalog-only)' if catalog_only else f'{with_url} model URLs against cache/models'}",
             f"{catalog['gameBuild']}, updatedAt {catalog['updatedAt']}, {len(catalog['ships'])} ships, {with_url} with a model; "
-            f"models {counts}; requests: {requests['api']} API call, {requests['page']} page GET, {requests['model']} model GET",
+            f"models {counts}; requests: {requests['api']} API call, {requests['page']} page GET, {requests['model']} model GET; "
+            f"{fetch.id_report_text(ids)}",
             'none' if not unavailable else
             f"{len(unavailable)} models unavailable ({', '.join(sorted(unavailable)[:8])}{'...' if len(unavailable) > 8 else ''}): "
             'their ships keep the last hologram and outline')
@@ -146,13 +149,15 @@ def diff_stage(p: Paths, log: Reporter, previous: Path) -> int:
     overrides = {o['id'] for o in load_json(p.root / 'overrides.json')['ships']} if (p.root / 'overrides.json').exists() else set()
     import_stops = sorted(e['id'] for e in r.entries
                           if e['status'] == 'handcheck' or (e['status'] == 'kept' and e['id'] not in overrides))
-    ships_nothing = diff.nothing_changed(changes, models, back, order_changed, import_stops)
+    # SD15: a catalog name changed with the same file id counts (verify stops on it); the id map itself is not compared.
+    name_changed = sorted(rules.name_changes(m['ships'], catalog_names(r.entries)))
+    ships_nothing = diff.nothing_changed(changes, models, back, order_changed, import_stops, name_changed)
     hauling_changed = hauling.changed(p)        # SD14: a hauling change alone releases (gate with unchanged ships)
     nothing = ships_nothing and not hauling_changed
     save_json(p.w('diff.json'), {'previous': str(previous.resolve()), 'previousData': str(data.resolve()),
                                  'previousDataVersion': m['dataVersion'],
                                  'order': {'compared': compared, 'changed': order_changed},
-                                 'orderNotCompared': unchecked, 'ships': dict(asdict(changes), stillGone=still_gone, back=back),
+                                 'orderNotCompared': unchecked, 'ships': dict(asdict(changes), stillGone=still_gone, back=back, nameChanged=name_changed),
                                  'models': asdict(models), 'import': {'rc': r.rc, 'status': status, 'stops': import_stops},
                                  'haulingChanged': hauling_changed, 'nothingChanged': nothing})
     log.output('changed', 'false' if nothing else 'true')
@@ -166,7 +171,8 @@ def diff_stage(p: Paths, log: Reporter, previous: Path) -> int:
             + "; grid order against the release's orderKeys",
             f"ships: {len(changes.changed)} changed ({show(changes.changed)}), {len(changes.new)} new ({show(changes.new)}), "
             f"{len(changes.gone)} newly gone ({show(changes.gone)}), {len(still_gone)} gone before ({show(still_gone)}), "
-            f"{len(back)} back ({show(back)}), {len(changes.same)} same; models: {len(models.changed)} changed "
+            f"{len(back)} back ({show(back)}), {len(name_changed)} with another catalog name ({show(name_changed)}), "
+            f"{len(changes.same)} same; models: {len(models.changed)} changed "
             f"(re-export), {len(models.new)} new, {len(models.without_url)} without URL ({show(models.without_url)}), "
             f"{len(models.unused)} unused ({show(models.unused)}); grid order compared for {compared} ships, "
             f"{status.get('order', 0)} in another order, not compared for {len(unchecked)} ({show(unchecked)}); import {status}; "
@@ -253,6 +259,21 @@ def build_stage(p: Paths, log: Reporter, ship_ids: list[str], build_all: bool, d
 
 # ---------------------------------------------------------------- verify
 
+def catalog_names(entries: list[dict]) -> dict[str, str]:
+    """File id -> catalog name of every ship the import found in the catalog (its report's name; SD15). A duplicate
+    record shares its id with the record written and is left out."""
+    return {e['id']: e['name'] for e in entries if e['status'] not in ('absent', 'duplicate') and e.get('name')}
+
+
+def ship_files(folder: Path) -> dict[str, dict]:
+    """id -> modelKey and name of every ship file in a folder (the rule "merged" compares them, SD15)."""
+    out = {}
+    for q in sorted(folder.glob('*.json')):
+        doc = load_json(q)
+        out[q.stem] = {'modelKey': doc.get('modelKey'), 'name': doc.get('name') or ''}
+    return out
+
+
 STAMP_KEYS = ('id', 'name', 'manufacturer', 'notes')
 
 
@@ -307,11 +328,24 @@ def verify_stage(p: Paths, log: Reporter, app_tag: str, today: str) -> int:
                  for sid in sorted(waiting)]
     findings += [f for f in rules.import_findings([e for e in entries if e['id'] not in waiting], overrides)]
     present = {e['id'] for e in entries if e['status'] != 'absent'}
-    gone = rules.missing(d['ships']['gone'] + d['ships']['stillGone'], m['ships'], present, today)
-    stop = rules.too_many_gone(gone.newly_without_base)
-    if stop:
-        findings.append(stop)
-    findings += [rules.Finding('gone', sid, f'missing since {since}', False) for sid, since in sorted(gone.missing_since.items())]
+    # SD15, in this order: merged (same modelKey and name key as a present ship: the file goes, K3), rename (a ship created
+    # with its modelKey and another name: stop), then SD6 (variant, gone); every newly gone ship without base stops.
+    files = ship_files(p.w('ships'))
+    mr = rules.merges(d['ships']['gone'], files, {e['id'] for e in entries if e['status'] == 'created'}, d['ships']['stillGone'])
+    findings += [rules.Finding('merged', g, f'same ship as {s} (modelKey and name key): {g}.json removed, neither gone nor a '
+                               'variant (K3, SD15)', False) for g, s in sorted(mr.merged.items())]
+    findings += rules.rename_findings(mr.renamed)
+    gone = rules.missing([g for g in d['ships']['gone'] if g not in mr.merged] + d['ships']['stillGone'], m['ships'], present, today)
+    stops_gone = [s for s in gone.newly_without_base if s not in mr.renamed]
+    findings += rules.gone_without_base(stops_gone)
+    findings += [rules.Finding('gone', sid, f'missing since {since}', False) for sid, since in sorted(gone.missing_since.items())
+                 if sid not in stops_gone]
+    # The id map (SD15): the catalog's ids of every ship written from it, joined by catalog name; a name change stops.
+    names = {sid: n for sid, n in catalog_names(entries).items() if sid in files and sid not in waiting}
+    findings += rules.name_change_findings(rules.name_changes(m['ships'], names))
+    by_name = {s.get('name'): s.get('ids') for s in catalog['ships']}
+    now_ids = {sid: by_name.get(n) or {'guid': None, 'rsiId': None, 'name': n} for sid, n in names.items()}
+    findings += rules.id_findings(m['ships'], now_ids)
     findings += [rules.Finding('variant', sid, f'gone, takes the data of {base} (racks were equal)', False) for sid, base in sorted(gone.follows.items())]
     findings += [rules.Finding('order-unchecked', sid, 'order not compared: the last release has no orderKeys for it', False)
                  for sid in d['orderNotCompared']]
@@ -323,7 +357,7 @@ def verify_stage(p: Paths, log: Reporter, app_tag: str, today: str) -> int:
     if stage.exists():
         shutil.rmtree(stage)
     shutil.copytree(p.w('ships'), stage / 'ships')
-    for sid in waiting:
+    for sid in sorted(waiting | set(mr.merged)):
         (stage / 'ships' / f'{sid}.json').unlink()
     for sid, base in gone.follows.items():
         text = follow_base((stage / 'ships' / f'{sid}.json').read_text(encoding='utf-8'),
@@ -373,6 +407,8 @@ def verify_stage(p: Paths, log: Reporter, app_tag: str, today: str) -> int:
     extra.update({sid: {'missingSince': None, 'follows': base} for sid, base in gone.follows.items()})
     for sid, k in order_keys.items():
         extra.setdefault(sid, {})['orderKeys'] = k
+        # ids: the catalog's for a ship written from it, otherwise the last release's (gone, follows) - never compared.
+        extra[sid]['ids'] = now_ids[sid] if sid in now_ids else (m['ships'].get(sid) or {}).get('ids')
     new_m = manifest.build(stage, data_version=b['dataVersion'], generated_at=b['generatedAt'],
                            motherlode={'gameBuild': catalog['gameBuild'], 'updatedAt': catalog['updatedAt']}, app_tag=app_tag,
                            pipeline_commit=pipeline_commit(), tools=tool_versions(),
@@ -405,7 +441,9 @@ def verify_stage(p: Paths, log: Reporter, app_tag: str, today: str) -> int:
             f"manifest {b['dataVersion']} written and every file checked against it",
             f"files equal to {m['dataVersion']}: {same_files} / {len(new_m['files'])}; rebuilt holograms byte-equal: "
             f"{same_bytes} / {len(b['built'])}, {len(unav)} models no longer available ({', '.join(sorted(unav.values())) or '-'}); "
-            f"hauling {h_state}; {len(stops)} stops, {len(findings) - len(stops)} notes",
+            f"hauling {h_state}; merged {', '.join(f'{g} into {s}' for g, s in sorted(mr.merged.items())) or 'none'}; "
+            f"ids: {sum(1 for f in findings if f.rule == 'ids' and not f.stop)} notices; {len(stops)} stops, "
+            f"{len(findings) - len(stops)} notes",
             'none: release' if not stops else
             f"PR path: {'; '.join(f'{f.rule} {f.id}' for f in stops[:8])}" + ('; overrides-proposed.json written' if proposals else ''))
     return 2 if stops else 0

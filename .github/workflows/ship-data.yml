@@ -15,11 +15,8 @@
 name: ship data
 
 on:
-  # paused by SD-A (2026-12-11) until SD-B is merged - TASKS.md, docs/sd-a-abruf.md: a rename upstream reaches the
-  # run as one new and one gone ship and publishes without a stop (1 to 3 renames); SD-B adds the stop rule and turns
-  # the two lines below back on. Dispatch and the publish after a merged PR stay on.
-  # schedule:
-  #   - cron: '23 4 1 * *'
+  schedule:
+    - cron: '23 4 1 * *'
   workflow_dispatch:
     inputs:
       dry-run:

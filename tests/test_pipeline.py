@@ -2,6 +2,7 @@
 diff -> build -> verify -> release --dry-run. Checks the hand-overs in work/, not the hologram chain (test_acceptance.py)."""
 import hashlib
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -54,7 +55,9 @@ def setup(tmp: Path) -> Path:
 
 
 @needs_pwsh
-def test_a_catalog_without_changes_but_a_gone_ship_releases_with_missing_since(tmp_path: Path) -> None:
+def test_a_gone_ship_goes_to_the_pr_path_and_keeps_its_data_with_missing_since(tmp_path: Path) -> None:
+    """SD15: one ship gone without a base stops (verify exit 2, PR path); the staged release still keeps it with
+    missingSince (SD6), which Martin's merge publishes."""
     root = setup(tmp_path)
     steps = [('release', '--seed', '--app', str(tmp_path / 'app'), '--holo', str(tmp_path / 'holo-v3'), '--catalog', str(tmp_path / 'first'), '--out', str(tmp_path / 'seed')),
              ('fetch', '--saved', str(write_json(tmp_path / 'saved' / 'api.json', catalog([ALPHA])).parent)),
@@ -65,8 +68,10 @@ def test_a_catalog_without_changes_but_a_gone_ship_releases_with_missing_since(t
     (tmp_path / 'saved' / 'page-ships.json').write_text('[]', encoding='utf-8')
     for args in steps:
         r = run(root, *args)
-        assert r.returncode == 0, f'{args[0]}: {r.stdout[-3000:]}{r.stderr[-3000:]}'
+        assert r.returncode == (2 if args[0] == 'verify' else 0), f'{args[0]}: {r.stdout[-3000:]}{r.stderr[-3000:]}'
         assert 'checked:' in r.stdout and 'found:' in r.stdout and 'to do:' in r.stdout
+    found = json.loads((root / 'work' / 'verify.json').read_text(encoding='utf-8'))['findings']
+    assert [(f['rule'], f['id']) for f in found if f['stop']] == [('gone', 'gone')]
 
     seed = json.loads((tmp_path / 'seed' / 'manifest.json').read_text(encoding='utf-8'))
     assert seed['ships']['alpha']['orderKeys'] == ['2x2x1@0.3,0.0,0.0']
@@ -115,7 +120,8 @@ def test_a_gone_ship_back_in_the_catalog_loses_missing_since(tmp_path: Path) -> 
                      ('build', '--data-version', 'holo-v3', '--generated-at', '2026-11-16T13:50:01Z'),
                      ('verify', '--today', today), ('release', '--dry-run')):
             r = run(root, *args)
-            assert r.returncode == 0, f'{saved} {args[0]}: {r.stdout[-3000:]}{r.stderr[-3000:]}'
+            stop = args[0] == 'verify' and saved == 'saved'            # run 1 misses the ship: PR path (SD15)
+            assert r.returncode == (2 if stop else 0), f'{saved} {args[0]}: {r.stdout[-3000:]}{r.stderr[-3000:]}'
         if saved == 'saved':
             assert json.loads((root / 'out' / 'release' / 'manifest.json').read_text(encoding='utf-8'))['ships']['gone']['missingSince'] == '2026-11-17'
             (root / 'out' / 'release').rename(tmp_path / 'run1')
@@ -165,7 +171,8 @@ def test_a_ship_gone_since_the_last_release_is_no_change(tmp_path: Path, monkeyp
                      ('build', '--data-version', 'holo-v3', '--generated-at', '2026-11-16T13:50:01Z'),
                      ('verify', '--today', today), ('release', '--dry-run')):
             r = run(root, *args)
-            assert r.returncode == 0, f'{args[0]}: {r.stdout[-3000:]}{r.stderr[-3000:]}'
+            stop = args[0] == 'verify' and previous.name == 'seed'     # newly gone: PR path (SD15); still gone: a note
+            assert r.returncode == (2 if stop else 0), f'{args[0]}: {r.stdout[-3000:]}{r.stderr[-3000:]}'
         d = json.loads((root / 'work' / 'diff.json').read_text(encoding='utf-8'))
         if previous.name == 'seed':
             assert (d['ships']['gone'], d['ships']['stillGone'], d['nothingChanged']) == (['gone'], [], False)
@@ -175,3 +182,61 @@ def test_a_ship_gone_since_the_last_release_is_no_change(tmp_path: Path, monkeyp
     assert changed == ['changed=true', 'changed=false']
     m = json.loads((root / 'out' / 'release' / 'manifest.json').read_text(encoding='utf-8'))
     assert m['ships']['gone']['missingSince'] == '2026-11-17'
+
+
+def seed(tmp: Path, root: Path) -> Path:
+    r = run(root, 'release', '--seed', '--app', str(tmp / 'app'), '--holo', str(tmp / 'holo-v3'), '--catalog', str(tmp / 'first'),
+            '--out', str(tmp / 'seed'))
+    assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
+    return tmp / 'seed'
+
+
+def saved(tmp: Path, name: str, ships: list[dict]) -> Path:
+    write_json(tmp / name / 'api.json', catalog(ships))
+    (tmp / name / 'page-ships.json').write_text('[]', encoding='utf-8')
+    return tmp / name
+
+
+@needs_pwsh
+def test_a_catalog_with_ids_against_a_release_without_ids_is_no_change(tmp_path: Path) -> None:
+    """Condition C for the id map (SD-B approval): the first run after SD-B brings ids for every ship, the last release
+    has none - nothing changed, no heartbeat turns into a release of 102 changed ships."""
+    root = setup(tmp_path)
+    previous = seed(tmp_path, root)
+    assert json.loads((previous / 'manifest.json').read_text(encoding='utf-8'))['ships']['alpha'].get('ids') is None
+    for args in (('fetch', '--saved', str(saved(tmp_path, 'saved', [ALPHA, GONE]))), ('diff', '--previous', str(previous))):
+        r = run(root, *args)
+        assert r.returncode == 0, f'{args[0]}: {r.stdout[-3000:]}{r.stderr[-3000:]}'
+    d = json.loads((root / 'work' / 'diff.json').read_text(encoding='utf-8'))
+    assert (d['ships']['changed'], d['ships']['new'], d['ships']['gone'], d['nothingChanged']) == ([], [], [], True)
+
+
+@needs_pwsh
+def test_hyun_and_hy_n_become_one_file_hyun_with_merged_in_the_report(tmp_path: Path) -> None:
+    """K3 (SD-A), the live case end to end: the last release has hyun (gone, SD6) and hy_n (the live file, slug of the
+    old rule). The catalog names "Hyūn", which now gives hyun: hyun is back, hy_n.json goes, the report says merged -
+    not missingSince, not a variant. Both files share one model (modelKey and racks), as in ships-2026.12."""
+    root = setup(tmp_path)
+    alpha = (tmp_path / 'app' / 'ships' / 'alpha.json').read_text(encoding='utf-8')
+    for sid, name in (('hyun', 'TEST Hyun'), ('hy_n', 'TEST Hyūn')):
+        (tmp_path / 'app' / 'ships' / f'{sid}.json').write_text(
+            alpha.replace('"id": "alpha"', f'"id": "{sid}"').replace('"name": "TEST Alpha"', f'"name": "{name}"'),
+            encoding='utf-8', newline='\n')
+    previous = seed(tmp_path, root)
+    hyun = ship('Hyūn', None, [grid('h', [2, 2, 1], [0.3, 0, 0])], sid=330)
+    for args in (('fetch', '--saved', str(saved(tmp_path, 'saved', [ALPHA, GONE, hyun]))), ('diff', '--previous', str(previous)),
+                 ('build', '--data-version', 'holo-v3', '--generated-at', '2026-11-16T13:50:01Z'),
+                 ('verify', '--today', '2026-12-11'), ('release', '--dry-run')):
+        r = run(root, *args)
+        assert r.returncode == 0, f'{args[0]}: {r.stdout[-3000:]}{r.stderr[-3000:]}'
+    assert sorted(q.name for q in (root / 'work' / 'stage' / 'ships').glob('*.json')) == ['alpha.json', 'gone.json', 'hyun.json']
+    m = json.loads((root / 'out' / 'release' / 'manifest.json').read_text(encoding='utf-8'))
+    assert sorted(m['ships']) == ['alpha', 'gone', 'hyun']
+    assert (m['ships']['hyun']['missingSince'], m['ships']['hyun']['follows']) == (None, None)
+    assert m['ships']['hyun']['ids'] == {'guid': '00000000-0000-4000-8000-000000000330', 'rsiId': 330, 'name': 'Hyūn'}
+    found = json.loads((root / 'work' / 'verify.json').read_text(encoding='utf-8'))['findings']
+    assert [(f['rule'], f['id'], f['stop']) for f in found if f['rule'] == 'merged'] == [('merged', 'hy_n', False)]
+    assert not [f for f in found if f['stop']]
+    job = os.environ.get('GITHUB_JOB', 'local')                                                  # file name as in Reporter.say
+    said = [json.loads(line) for line in (root / 'out' / f'say-{job}.jsonl').read_text(encoding='utf-8').splitlines()]
+    assert 'merged hy_n into hyun' in next(s['found'] for s in said if s['step'] == 'verify')     # named in the summary

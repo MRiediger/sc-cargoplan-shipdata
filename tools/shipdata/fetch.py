@@ -120,10 +120,12 @@ def join(api: dict, page_ships: list) -> tuple[dict, list[str]]:
     """The catalog: the API's ships as they come, modelUrl joined by className. Returns it and the notes for the log."""
     check_api(api)
     models = {class_name(p['modelUrl']): p['modelUrl'] for p in page_ships if p.get('modelUrl')}
+    pages = {p.get('className') or class_name(p.get('modelUrl') or ''): p for p in page_ships}
     notes, joined, ships = [], set(), []
     for s in api['ships']:
         ship = {k: v for k, v in s.items() if k != 'modelUrl'}
         cls = s.get('className')
+        ship['ids'] = catalog_ids(s, pages.get(cls) if cls else None)
         if cls and cls in models:
             ship['modelUrl'] = models[cls]
             joined.add(cls)
@@ -132,6 +134,63 @@ def join(api: dict, page_ships: list) -> tuple[dict, list[str]]:
         ships.append(ship)
     notes += [f'model on the page without an API ship: {c}' for c in sorted(set(models) - joined)]
     return {'gameBuild': api['gameBuild'], 'updatedAt': api['updatedAt'], 'ships': ships}, notes
+
+
+GUID = re.compile(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
+
+
+def json_type(value: object) -> str:
+    """The JSON type of a parsed value; bool before int, since bool is an int in Python."""
+    if value is None:
+        return 'null'
+    if isinstance(value, bool):
+        return 'bool'
+    return {int: 'int', float: 'float', str: 'str', list: 'list', dict: 'object'}.get(type(value), type(value).__name__)
+
+
+def id_report(api: dict, page_ships: list) -> dict:
+    """Which fields the API's ships carry and of which JSON type, how many string values have the GUID format, and how
+    the API's id and rsiId agree with the page's guid and id (joined by className; SD-B step 2, SD-A K2). Names and
+    counts only, never a value (A17): this goes into the report artifact. Nothing is parsed: a GUID stays a string, a
+    number never counts as a GUID."""
+    fields: dict[str, dict[str, int]] = {}
+    guids: dict[str, int] = {}
+    for s in api['ships']:
+        for k, v in s.items():
+            t = json_type(v)
+            fields.setdefault(k, {}).setdefault(t, 0)
+            fields[k][t] += 1
+            if isinstance(v, str) and GUID.match(v):
+                guids[k] = guids.get(k, 0) + 1
+    page = {p.get('className') or class_name(p.get('modelUrl') or ''): p for p in page_ships}
+    joined = [(s, page[s['className']]) for s in api['ships'] if s.get('className') in page]
+    return {'ships': len(api['ships']), 'joined': len(joined),
+            'fields': {k: dict(sorted(v.items())) for k, v in sorted(fields.items())},
+            'guidFormat': dict(sorted(guids.items())),
+            'agree': {'apiIdIsPageGuid': sum(1 for s, p in joined if 'id' in s and s['id'] == p.get('guid')),
+                      'apiRsiIdIsPageId': sum(1 for s, p in joined if 'rsiId' in s and s['rsiId'] == p.get('id'))}}
+
+
+def id_report_text(r: dict) -> str:
+    """The report in one log line: the id fields with their types, the GUID counts and the agreement with the page."""
+    names = [k for k in r['fields'] if k in ('id', 'guid', 'rsiId') or k in r['guidFormat']]
+    shown = ', '.join(f"{k} {'/'.join(f'{t} {n}' for t, n in r['fields'][k].items())}"
+                      + (f" (GUID {r['guidFormat'][k]})" if k in r['guidFormat'] else '') for k in names) or 'no id field'
+    a = r['agree']
+    return (f"API id fields: {shown}; joined with the page by className {r['joined']}/{r['ships']}: "
+            f"API id = page guid {a['apiIdIsPageGuid']}, API rsiId = page id {a['apiRsiIdIsPageId']}")
+
+
+def catalog_ids(api_ship: dict, page_ship: dict | None) -> dict:
+    """One ship's entry of the id map (SD15): guid = the API's id when it has the GUID format (so since 10 Dec, run
+    48818099320), else the page's guid (saved answers from before); rsiId = the API's rsiId when it is a whole number;
+    name = the catalog name. What is missing stays None - never guessed, nothing parsed: the page's id is not taken as
+    rsiId, a number is never a GUID."""
+    def guid(v: object) -> str | None:
+        return v if isinstance(v, str) and GUID.match(v) else None
+    rsi = api_ship.get('rsiId')
+    return {'guid': guid(api_ship.get('id')) or guid((page_ship or {}).get('guid')),
+            'rsiId': rsi if isinstance(rsi, int) and not isinstance(rsi, bool) else None, 'name': api_ship.get('name')}
 
 
 def load_saved(folder: Path) -> tuple[dict, list]:

@@ -36,6 +36,16 @@ def write_key_map(path: Path, key_map: dict[str, str]) -> Path:
     return path
 
 
+def ship_ids(catalog: Path, report: Path) -> dict[str, str]:
+    """Catalog name -> file id as the import gives it (-IdsOnly): the slug rule alone, no ships folder read (SD-B)."""
+    args = [os.environ.get('PWSH', 'pwsh'), '-NoProfile', '-NonInteractive', '-File', str(SCRIPT), '-Catalog', str(catalog),
+            '-Report', str(report), '-IdsOnly']
+    p = subprocess.run(args, capture_output=True, text=True, encoding='utf-8', env=dict(os.environ, NO_COLOR='1'))
+    if p.returncode != 0 or not report.exists():
+        raise ImportError_(f'import-motherlode.ps1 -IdsOnly exit {p.returncode}: {(p.stdout + p.stderr).strip()[-2000:]}')
+    return {r['name']: r['id'] for r in json.loads(report.read_text(encoding='utf-8-sig'))}
+
+
 def run_import(catalog: Path, ships: Path, outlines: Path, model_map: Path, report: Path, key_map: dict[str, str],
                create: bool = True, previous_order: Path | None = None) -> ImportResult:
     """previous_order: id -> orderKeys of the last release (diff.order_map); the import then does not write a ship whose

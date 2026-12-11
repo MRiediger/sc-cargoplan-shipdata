@@ -692,7 +692,8 @@ ein Task pro Session. Entscheidungen als SD-Nummern; **SD15 ist für SD-B reserv
 - [x] Lauftermin: 01.01.2027, 04:23 UTC
 - [x] Aussage: **Schedule ausgesetzt** am 11.12.2026 bis SD-B (`95e8546`, wirksam mit dem Merge nach `main`)
 - [x] Dry-Run auf `feat/sd-a-schutz` (Martin klickt), Lauf [48810001222](https://github.com/MRiediger/sc-cargoplan-shipdata/actions/runs/48810001222), `pytest` `270 passed in 34.60s`
-- [ ] `rsiId` der API belegt – **offen (K2)**, blockiert nicht
+- [x] `rsiId` der API belegt – war offen (K2), belegt in SD-B Schritt 2 (Lauf 48818099320: `rsiId` int 100 / null 2,
+  gleich der Seiten-`id` 100/100)
 - [x] Abnahme Martin (11.12.2026), Merge `--no-ff` nach `main` (Martin pusht)
 
 **SD-A Befund (11.12.2026):**
@@ -720,7 +721,7 @@ ein Task pro Session. Entscheidungen als SD-Nummern; **SD15 ist für SD-B reserv
    - Der Stopp kommt zufällig vom 600i EE, nicht vom Id-Wechsel.
 7. **Punkt-Release:** `next_version` gibt im Dezember automatisch `ships-2026.12.1`. Ein eigener Weg ist nicht nötig.
 
-### [ ] SD-B Id-Wechsel: GUID, `rsiId`, Schlüssel und Stopp-Regeln (Branch `feat/sd-b-guid-ids`, SD15)
+### [x] SD-B Id-Wechsel: GUID, `rsiId`, Schlüssel und Stopp-Regeln (Branch `feat/sd-b-guid-ids`, SD15; Plan freigegeben 11.12.2026 mit Präzisierungen 1–9 und Hinweisen H1–H4, `docs/plans/SD-B-guid-ids.md`; abgenommen 11.12.2026)
 
 **Warum:** Die Pipeline muss Umbenennungen erkennen und Hyūn/Hyun als ein Schiff führen, bevor der Monatslauf wieder
 läuft.
@@ -749,11 +750,116 @@ anders → Stopp; Schiff fehlt → Stopp; Slug-Regel gegen den Pin; Hyun/Hyūn �
 zusammengelegt; keine GUID als Zahl geparst). Dry-Run gegen die Live-Antwort grün bis auf bekannte Stopps (600i EE),
 mit genau einer Hyūn-Datei. Schedule aktiv.
 
-### [ ] SD-C Hyūn: eine Datei, Id `hyun`
+**SD-B Schritt 2 – Report der API-Felder (11.12.2026):**
+- `fetch.id_report` schreibt Namen, JSON-Typ und Anzahl je Feld der API-Schiffe, die Zahl der Werte im GUID-Format und
+  den Abgleich mit der Seite per `className`: „API id = page guid“, „API rsiId = page id“. Werte stehen nicht drin
+  (A17).
+- Ziel ist der Abschnitt `apiFields` in `work/fetch.json`, eine Logzeile und die Summary von `fetch`. Eine eigene
+  Datei `work/api-fields.json` gibt es nicht: `fetch.json` liegt schon im Artefakt `reports-chain`, Workflow und
+  `test_workflow.py` bleiben unverändert.
+- Lokal (Scratch-venv Python 3.15, pytest 9.2.0, numpy 2.5.3, opencv 5.0.0.93; ohne pwsh):
+  - rot: `4 failed, 14 passed in 0.25s` (`test_fetch.py`; `AttributeError … id_report` ×3, `KeyError: 'apiFields'`);
+  - grün: `18 passed in 0.14s`;
+  - komplett: `259 passed, 15 skipped in 1.99s`.
+- Dispatch `dry-run` auf `feat/sd-b-guid-ids` (Martin), Lauf
+  [48818099320](https://github.com/MRiediger/sc-cargoplan-shipdata/actions/runs/48818099320): `pytest` `274 passed in 46.59s`.
+  - **Befund:**
+    - Die API hat 102 Schiffe und die Felder `cargoScu, className, containerSizes, grids, hologramUrl, id, manufacturer,
+      name, rsiId`.
+    - `id`: str 102, alle im GUID-Format, gleich der Seiten-`guid` 102/102.
+    - `rsiId`: int 100, `null` 2, gleich der Seiten-`id` 100/100. Die 2 `null` gehören vermutlich zu den 2 negativen
+      Seiten-`id`s (600i EE, F7C Mk II); das ist ein Schluss aus den Zählern, Werte enthält der Report nicht.
+  - **Folge:**
+    - K2 (SD-A) ist geschlossen.
+    - Die Id-Karte nimmt `guid` aus API-`id` (Seiten-`guid` nur als Rückfall für alte gespeicherte Antworten) und
+      `rsiId` aus API-`rsiId`; `null` bleibt `null` und ist kein Stopp.
+    - „Schiff ohne GUID → Stopp“ ist scharf. Der Plan bleibt unverändert.
+  - **Nebenbefund außerhalb von SD-B:** siehe unten.
 
-Folgt aus SD-B. In `ships-2026.12.1` bleibt `hyun.json`, `hy_n.json` entfällt. Wer aktiv `hy_n` gewählt hat, fällt
-einmal auf die Hull A zurück: eine Zeile in den Notes des Data-Release (App-D137), keine Migration. Wiki und App-Notes
-gehören zum nächsten App-Release (H3), nicht hierher.
+**SD-B Schritte 3–4 – Pin-Fixture und Tests zuerst (11.12.2026):**
+- **Fixture** `tests/fixtures/pin-ships-2026.12.json`: Id + `name` der 110 Dateien aus `ships.zip` von
+  `ships-2026.12`, nur Namen. Die Zahl ist gegen den Abschnitt `ships` des Manifests geprüft. Einziger Name mit
+  Nicht-ASCII ist „GAMA Hyūn“. Gegenprobe mit einer Wegwerf-Nachbildung: Die alte Regel ergibt aus „Name ohne
+  Hersteller-Kürzel“ alle 110 Datei-Ids, die neue verschiebt genau `hy_n → hyun`.
+- **`conftest.ship`** hat die belegte Form, die die API seit dem 10.12. liefert (`id` GUID, `rsiId` Zahl). Die alte
+  Form bauen zwei Tests in `test_fetch.py` ausdrücklich nach (`OLD_API`).
+- **Drei Pipeline-Tests** erwarten jetzt `verify` = 2 bei einem neu verschwundenen Schiff (Präzisierung 7), der Rest
+  bleibt.
+- **Rot, Python** (Scratch-venv): `33 failed, 249 passed, 22 skipped in 1.48s`. Gründe: fehlender Code
+  (`AttributeError` in `rules`, `TypeError` für `name_changed`, `KeyError: 'ids'`, Manifest-Prüfung fehlt).
+- **Rot, pwsh:** pwsh 7 ist nicht installiert, deshalb lief der Ersatz-Shim mit Windows PowerShell 5.1
+  (`-ExecutionPolicy Bypass` nur für den Prozess, `chcp 65001`). **Vermerk: Für die pwsh-Tests zählt als Beleg nur
+  der Dispatch.**
+  - `test_import.py`: `5 failed, 10 passed in 7.13s`. Die 10 alten sind grün; die 5 neuen fallen, weil die alte Regel
+    `hy_n.json` schreibt, Hyun/Hyūn zwei Dateien ergeben und `ship_ids` fehlt.
+  - `test_pipeline.py` läuft lokal nicht: Node und meshoptimizer fehlen, und `verify` ruft sie für die
+    Werkzeugversionen. Er läuft nur auf dem Runner.
+
+**SD-B Schritte 5–8 – Umsetzung, lokal grün (11.12.2026):**
+- `cf65f19` Import:
+  - Diakritika gefaltet (`Remove-Marks`, `Get-NameKey`).
+  - Dedupe oder `handcheck` statt `throw`, Report-Feld `name`, `-IdsOnly`.
+  - `test_import.py` unter dem 5.1-Shim: `15 passed in 7.31s`.
+- `b267a11` Pipeline:
+  - Ids im Katalog; Regeln in `verify` in der Reihenfolge merged → rename → Variante → verschwunden (ab 1).
+  - Namensänderung im Diff; `ids` im Manifest, unverglichen.
+- `a2a9680` Doku: SD15 mit H1–H3, SD6-Addendum, `manifest-format.md`, CLAUDE.md.
+- Schedule: Cron wieder aktiv, `ship-data.yml` byte-gleich zum Stand vor `95e8546`. `test_workflow.py` prüft wieder
+  den aktiven Cron (`test_schedule_permissions_and_timeouts`), erst rot (`1 failed, 9 passed`), dann grün.
+- **Lokal komplett** (Scratch-venv, ohne pwsh): `282 passed, 22 skipped in 1.43s`.
+- **`test_pipeline.py`** läuft lokal nur als Wegwerf-Lauf: im selben Prozess, mit festen Werkzeugversionen, weil
+  Node fehlt. Ergebnis `7 ok, 0 failed`, darunter Hyūn-Merge Ende-zu-Ende und „Katalog mit Ids gegen Release ohne Ids
+  = keine Änderung“.
+  - Gefunden dabei: ein Testfehler, kein Codefehler. Der Seed schreibt `ids: null`, statt das Feld wegzulassen.
+- **Unter dem Shim** fällt `test_versions.py::test_tool_versions_match_the_pins`: Der Shim schaltet den pwsh-Test
+  scharf, und Node fehlt lokal. Ohne Shim wird der Test übersprungen; auf dem Runner läuft er.
+- **Gate, erster Dispatch (Lauf 48822684349): rot im Schritt `Tests`**, `1 failed, 303 passed in 59.24s`:
+  `test_hyun_and_hy_n_become_one_file_hyun_with_merged_in_the_report` fand `out/say-local.jsonl` nicht.
+  - Ursache: ein Testfehler, kein Codefehler. `Reporter.say` schreibt nach `say-<GITHUB_JOB>.jsonl`, auf dem Runner
+    `say-chain.jsonl`. Der Wegwerf-Lauf prüfte die Datei nicht.
+  - Behoben: Der Test liest den Namen aus `GITHUB_JOB` wie der Reporter. Lokal mit `GITHUB_JOB=chain`:
+    `282 passed, 22 skipped in 1.78s`. Der Pipeline-Test selbst läuft nur auf dem Runner.
+- **Gate, zweiter Dispatch (Lauf 48830977184, `816708e`): grün.** `chain` 2 min 29 s, Tests `304 passed in 44.70s`.
+  Gate, PR und Publish sind übersprungen wie bei jedem Dry-Run. Report `reports-chain` außerhalb des Repos gelesen.
+  - fetch: 102 Schiffe; `id` str 102 (GUID 102), `rsiId` int 100 / null 2; API-`id` = Seiten-`guid` 102/102.
+  - diff: 1 changed (`600i_executive_edition`), 0 new, 1 newly gone (`hy_n`), 2 back (`600i_executive_edition`,
+    `hyun`), 0 mit anderem Katalognamen, 101 same. Kein Schiff `changed` durch `ids` (Bedingung C).
+  - verify: `merged hy_n into hyun; ids: 102 notices; 1 stops, 115 notes`. Einziger Stopp
+    `judge orig-600i-executive-edition` (SD5 Fall 4, bekannt). Kein `rename`-, `gone`- oder Namensstopp. `cyclone`
+    bleibt Notice `gone` (`missingSince` 2026-11-18, vor SD15).
+  - **102 statt ≈ 101 Notices „id recorded“:** Die ≈ 101 im Plan waren geschätzt (101 Modelle). Die Regel gibt eine
+    Notice je anwesendem Katalog-Schiff, und der Katalog hat 102 Schiffe, darunter `hyun`. Damit gilt
+    „Zahl der Id-Wechsel = Zahl der Schiffe, kein Name geändert“.
+  - Dateien: `ships-2026.12` hatte 112 (110 Schiffe mit `hy_n.json` und `hyun.json`, `ts_module.json`,
+    `outlines.json`), `ships-2026.12.1` hat 111. Gelöscht wird im Stage nur „waiting“ (hier leer, keine Notice
+    `new-ship`) und „merged“ (`hy_n`); also genau eine Hyūn-Datei, `hyun.json`. 108 / 111 Dateien byte-gleich.
+  - release --dry-run: 107 Assets, 32 757 917 Bytes, 102 Holos.
+
+**SD-B Akzeptanz:**
+- [x] Tests zuerst rot: `33 failed, 249 passed, 22 skipped` (Python) und `5 failed, 10 passed` (`test_import.py`
+  unter dem 5.1-Shim), danach grün. Abgedeckt sind:
+  - Fixture mit GUID und `rsiId`;
+  - alle Ids gewechselt → n Notices; Id + Name anders → Stopp; Schiff fehlt → Stopp;
+  - Slug gegen den Pin; Hyun/Hyūn → `hyun.json`;
+  - Varianten nicht zusammengelegt; keine GUID als Zahl.
+- [x] pwsh-Tests auf dem Runner grün (lokal nur Shim, Vermerk Präzisierung 4): Lauf 48830977184, `304 passed`.
+- [x] Dry-Run gegen die Live-Antwort grün bis auf den bekannten Stopp 600i EE (Lauf 48830977184).
+- [x] Genau eine Hyūn-Datei `hyun.json`, `hy_n` im Report als `merged`.
+- [x] Schedule aktiv: Cron in `ship-data.yml`, `test_workflow.py::test_schedule_permissions_and_timeouts` grün auf dem
+  Runner. Wirksam erst mit dem Merge nach `main`.
+
+**Nebenbefund außerhalb von SD-B** (aus Schritt 2): `hologramUrl` (str 102) ist neu in der API und wird nicht gelesen. Ob es die
+Modell-URL ist und den Seiten-Scraper ablösen kann, ist nicht geprüft (A4). Geführt im Backlog unter „Modell-URL aus der
+`/cargo-grids`-Antwort“, nach dem Release.
+
+### [x] SD-C Hyūn: eine Datei, Id `hyun` – erledigt durch SD-B (11.12.2026)
+
+Belegt im Gate-Lauf von SD-B (48830977184): `hy_n` als `merged`, eine Datei `hyun.json`. Offen bleibt nur die
+Notes-Zeile für Spieler, die `hy_n` gewählt haben, im Release-Schritt.
+
+Ursprünglicher Text: Folgt aus SD-B. In `ships-2026.12.1` bleibt `hyun.json`, `hy_n.json` entfällt. Wer aktiv `hy_n`
+gewählt hat, fällt einmal auf die Hull A zurück: eine Zeile in den Notes des Data-Release (App-D137), keine Migration.
+Wiki und App-Notes gehören zum nächsten App-Release (H3), nicht hierher.
 
 ### [ ] SD-D Positionen: Rayari- und Shubin-Orte mit Mond (Branch `feat/sd-d-moon-positions`)
 
@@ -769,8 +875,13 @@ Schema 1. Golden: alle anderen Pools bitgleich.
 ### [ ] Release `ships-2026.12.1`
 
 Dispatch ohne Dry-Run im Dezember (Version automatisch, SD-A Befund 7). Wegen des 600i EE läuft er über den Daten-PR,
-und Martins Merge veröffentlicht. Keine neuen Felder in den Schiffsdateien. Notes: Hyūn einmal, Rayari/Shubin, zwei
-Pools, Id-Wechsel upstream. Prüfung am Download mit App v0.10.1. Danach App-Seite: Pin-Bump im nächsten App-Release.
+und Martins Merge veröffentlicht. Keine neuen Felder in den Schiffsdateien. Notes:
+- Hyūn einmal (aus SD-C: wer `hy_n` gewählt hat, fällt einmal auf die Hull A zurück, App-D137);
+- Rayari/Shubin;
+- zwei Pools;
+- Id-Wechsel upstream.
+
+Prüfung am Download mit App v0.10.1. Danach App-Seite: Pin-Bump im nächsten App-Release.
 
 ---
 
@@ -803,6 +914,9 @@ Konsolidiert in T12.6b (19.11.2026). Jede Zeile: **was** – Anlass – Herkunft
 
 **Quelle Motherlode (Sciirof)**
 - **Modell-URL aus der `/cargo-grids`-Antwort** (ersetzt „Modell-Endpunkt“): `fetch` liest das Feld, wenn es da ist, sonst die Seite; die Summary zählt „from API / from page“; einen Monat beides, dann Scraper raus (SD-Eintrag). – **Anlass:** das Feld erscheint in der API (Feldname unbekannt, Task erst dann). – Sciirof 18.11.
+  - **Anlass eingetreten (SD-B Schritt 2, 11.12.2026):** Die API trägt `hologramUrl` (str 102). Zuerst prüfen, ob das
+    Feld die Modell-URL der Seite ersetzt und der Seiten-GET entfallen kann. Task **nach dem Release
+    `ships-2026.12.1`**, nicht in SD-B bis SD-E.
 - **Regel „override obsolete“:** liefert der Katalog eine Transform für ein Schiff aus `overrides.json`, endet der Lauf mit Stopp → PR „override obsolete“, der den Eintrag entfernt; nie still. Test, einmal provoziert rot. Heute fehlt die Regel (`rules.import_findings` liest `overrides.json` nur bei `kept`), der Stopp käme nur über SD5 Fall 4 mit dem Grund „Quellwechsel“. – **Anlass:** ein Lauf stoppt wegen Quellwechsel 135c (SD5 Fall 4; Holo-`model` heute „fleetyards (holo-v1)“, T12.6b Befund 2). – Sciirof 18.11. (135c-Transform angekündigt)
 - **600i Executive Edition** (`missingSince 2026-11-18`, Fleetyards-Daten, nie ein Motherlode-Modell): mit Modell läuft sie wie die F7C (SD5 Fall 4 → PR); die „> 3 Läufe“-Regel unten gilt für sie nicht. – **Anlass:** Sciirofs Antwort zum Modell (Nachricht T12.6b, Martin-Klick 3). – T12.6b Befund 3
 - **Cyclone** (`missingSince 2026-11-18`, Motherlode 4.10.2): kommt sie zurück, deckt SD6 „wieder da“ es ab, kein Task. – **Anlass:** 3 Läufe ohne sie (nach dem Lauf am 1.02.2027) → Entscheidung Martin wie unten. – Sciirof 18.11.
