@@ -37,10 +37,91 @@ def test_missing_since_stays_from_the_run_that_first_missed_the_ship() -> None:
     assert out.newly_without_base == []
 
 
-def test_more_than_three_newly_gone_without_base_stop_the_run() -> None:
-    assert rules.too_many_gone(['a', 'b', 'c']) is None
-    stop = rules.too_many_gone(['a', 'b', 'c', 'd'])
-    assert stop is not None and stop.stop and '4' in stop.detail
+def test_every_ship_newly_gone_without_base_stops_the_run() -> None:
+    """SD15 (replaces the threshold > 3 of SD6): one ship gone without a base is enough for the PR path; no silent
+    publish of a rename as one new and one gone ship (SD-A finding 5)."""
+    assert rules.gone_without_base([]) == []
+    found = rules.gone_without_base(['lonely'])
+    assert [(f.rule, f.id, f.stop) for f in found] == [('gone', 'lonely', True)]
+
+
+# SD15: key across runs = modelKey + name key (NFD without Mn, no white space, upper case, as app D137).
+def test_the_name_key_folds_marks_white_space_and_case_but_no_punctuation() -> None:
+    assert rules.name_key('GAMA Hyūn') == rules.name_key('gama  hyun') == 'GAMAHYUN'
+    assert rules.name_key('MISC Hull-A') != rules.name_key('MISC Hull A')       # known edge (H3): punctuation stays
+
+
+def files(**ships: tuple[str, str]) -> dict[str, dict]:
+    """id -> modelKey and name of the ship files in the stage."""
+    return {sid: {'modelKey': key, 'name': name} for sid, (key, name) in ships.items()}
+
+
+STAGE = files(hyun=('gama-hyun', 'GAMA Hyun'), hy_n=('gama-hyun', 'GAMA Hyūn'), carrack=('anvl-carrack', 'ANVL Carrack'),
+              carrack_w_c8x=('anvl-carrack', 'ANVL Carrack w/C8X'), carrack_expedition=('anvl-carrack', 'ANVL Carrack Expedition'),
+              carrack_expedition_w_c8x=('anvl-carrack', 'ANVL Carrack Expedition w/C8X'), lonely=('test-lonely', 'TEST Lonely'))
+
+
+def test_a_slug_that_now_falls_on_an_existing_file_is_merged_not_missing_nor_a_variant() -> None:
+    """K3 (SD-A): Hyūn now gives hyun; hy_n is newly gone, same modelKey and name key as hyun -> merged, its file goes."""
+    out = rules.merges(['hy_n'], STAGE, created=set())
+    assert (out.merged, out.renamed) == ({'hy_n': 'hyun'}, {})
+
+
+def test_variants_of_one_model_are_never_merged() -> None:
+    out = rules.merges(['carrack_w_c8x'], STAGE, created=set())
+    assert (out.merged, out.renamed) == ({}, {})
+
+
+def test_a_new_ship_of_the_model_of_a_gone_one_with_another_name_is_a_rename() -> None:
+    stage = dict(STAGE, lonely_mk_ii={'modelKey': 'test-lonely', 'name': 'TEST Lonely Mk II'})
+    out = rules.merges(['lonely'], stage, created={'lonely_mk_ii'})
+    assert (out.merged, out.renamed) == ({}, {'lonely': 'lonely_mk_ii'})
+    assert [(f.rule, f.id, f.stop) for f in rules.rename_findings(out.renamed)] == [('rename', 'lonely', True)]
+
+
+def ids(guid: str | None, name: str = 'Alpha', rsi: int | None = 1) -> dict:
+    return {'guid': guid, 'rsiId': rsi, 'name': name}
+
+
+G = ['00000000-0000-4000-8000-00000000000' + str(i) for i in range(4)]
+
+
+def test_the_same_slug_with_another_name_than_the_last_release_is_a_rename() -> None:
+    prev = {'idris_m': dict(entry('aegs-idris', 'r1'), ids=ids(G[0], 'Idris-M'))}
+    assert rules.name_changes(prev, {'idris_m': 'Idris M'}) == {'idris_m': ('Idris-M', 'Idris M')}
+    assert [(f.rule, f.stop) for f in rules.name_change_findings({'idris_m': ('Idris-M', 'Idris M')})] == [('rename', True)]
+
+
+def test_no_name_in_the_last_release_is_no_name_change() -> None:
+    """The first run after SD-B: the last release has no ids, so no name is compared (condition C for ids)."""
+    assert rules.name_changes({'alpha': entry('test-alpha', 'r1')}, {'alpha': 'Alpha'}) == {}
+    assert rules.name_changes({'alpha': dict(entry('test-alpha', 'r1'), ids=None)}, {'alpha': 'Alpha'}) == {}
+
+
+def test_every_id_changed_passes_with_one_notice_per_ship() -> None:
+    prev = {'a': dict(entry('k-a', 'r1'), ids=ids(G[0])), 'b': dict(entry('k-b', 'r2'), ids=ids(G[1], 'Beta'))}
+    found = rules.id_findings(prev, {'a': ids(G[2]), 'b': ids(G[3], 'Beta')})
+    assert [(f.rule, f.id, f.stop) for f in found] == [('ids', 'a', False), ('ids', 'b', False)]
+    assert 'changed' in found[0].detail
+
+
+def test_the_first_run_records_every_id_with_a_notice() -> None:
+    prev = {'a': entry('k-a', 'r1'), 'b': dict(entry('k-b', 'r2'), ids=None)}
+    found = rules.id_findings(prev, {'a': ids(G[0]), 'b': ids(G[1], 'Beta')})
+    assert [(f.id, f.stop) for f in found] == [('a', False), ('b', False)]
+    assert all('recorded' in f.detail for f in found)
+
+
+def test_the_same_id_says_nothing_and_a_ship_without_guid_stops() -> None:
+    prev = {'a': dict(entry('k-a', 'r1'), ids=ids(G[0]))}
+    assert rules.id_findings(prev, {'a': ids(G[0])}) == []
+    assert [(f.rule, f.id, f.stop) for f in rules.id_findings(prev, {'a': ids(None)})] == [('ids', 'a', True)]
+
+
+def test_a_missing_rsi_id_is_no_stop() -> None:
+    """Two ships of the live catalog have rsiId null (run 48818099320): left empty, not guessed."""
+    prev = {'a': dict(entry('k-a', 'r1'), ids=ids(G[0]))}
+    assert rules.id_findings(prev, {'a': ids(G[0], rsi=None)}) == []
 
 
 def test_a_ship_back_in_the_catalog_is_named_with_what_it_was() -> None:
@@ -84,6 +165,11 @@ def test_a_grid_without_transform_without_an_override_stops_and_proposes_the_ent
 
 def test_anchors_left_unset_stop() -> None:
     assert [f.stop for f in rules.import_findings([import_entry('x', 'same', anchors_kept=True)], {})] == [True]
+
+
+def test_a_catalog_duplicate_merged_into_one_file_is_a_notice() -> None:
+    found = rules.import_findings([import_entry('hyun', 'duplicate', "same ship as 'Hyūn'")], {})
+    assert [(f.rule, f.id, f.stop) for f in found] == [('duplicate', 'hyun', False)]
 
 
 # Judge (SD5, replaces P9): a turn for the worse is a metric, not a flag. Each fixture lets exactly one case fire (lesson

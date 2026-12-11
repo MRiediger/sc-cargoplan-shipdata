@@ -5,6 +5,8 @@ import json
 import shutil
 from pathlib import Path
 
+import pytest
+
 from conftest import FIXTURES, catalog, grid, needs_pwsh, ship, write_json
 from shipdata import importer, rules
 
@@ -117,3 +119,51 @@ def test_the_same_order_passes_quietly(tmp_path: Path) -> None:
     r = order_run(tmp_path, TWO, {'known': KEYS})
     assert (r.rc, r.by_id['known']['status']) == (0, 'same'), r.output
     assert rules.import_findings(r.entries, {}) == []
+
+
+# SD-B (SD15): the slug folds marks ("Hyūn" -> hyun), two catalog records of one ship become one file, the report names
+# the catalog name of every entry (verify joins the id map by it).
+@needs_pwsh
+def test_a_name_with_marks_gives_the_folded_id_and_the_report_names_it(tmp_path: Path) -> None:
+    r = run(tmp_path, catalog([ship('Hyūn', 'TEST_Known', [grid('a', [2, 2, 1], [0, 0, 0])])]), {'TEST_Known': 'test-known'})
+    assert sorted(q.name for q in (tmp_path / 'ships').iterdir()) == ['hyun.json'], r.output
+    assert (r.by_id['hyun']['status'], r.by_id['hyun']['name']) == ('created', 'Hyūn')
+
+
+ONE = [grid('a', [2, 2, 1], [0, 0, 0])]
+
+
+@needs_pwsh
+def test_two_records_of_one_ship_with_equal_racks_give_one_file_with_the_marked_name(tmp_path: Path) -> None:
+    r = run(tmp_path, catalog([ship('Hyun', 'TEST_Known', ONE, sid=1), ship('Hyūn', 'TEST_Known', ONE, sid=2)]),
+            {'TEST_Known': 'test-known'})
+    assert sorted(q.name for q in (tmp_path / 'ships').iterdir()) == ['hyun.json'], r.output
+    assert json.loads((tmp_path / 'ships' / 'hyun.json').read_text(encoding='utf-8'))['name'] == 'TEST Hyūn'
+    assert sorted((e['id'], e['status'], e['name']) for e in r.entries) == [('hyun', 'created', 'Hyūn'), ('hyun', 'duplicate', 'Hyun')]
+    assert [(f.rule, f.stop) for f in rules.import_findings(r.entries, {})] == [('duplicate', False)]
+
+
+@pytest.mark.parametrize('other', [
+    ship('Hyūn', 'TEST_Known', [grid('a', [2, 2, 2], [0, 0, 0])], sid=2),        # other racks
+    ship('Hyūn', 'TEST_Other', ONE, sid=2),                                      # other className, so other modelKey
+])
+@needs_pwsh
+def test_two_records_on_one_id_that_differ_stop_and_write_nothing(tmp_path: Path, other: dict) -> None:
+    r = run(tmp_path, catalog([ship('Hyun', 'TEST_Known', ONE, sid=1), other]), {'TEST_Known': 'test-known', 'TEST_Other': 'test-fresh'})
+    assert not (tmp_path / 'ships' / 'hyun.json').exists(), r.output
+    assert [(e['id'], e['status']) for e in r.entries] == [('hyun', 'handcheck')]
+    assert [(f.rule, f.stop) for f in rules.import_findings(r.entries, {})] == [('handcheck', True)]
+
+
+@needs_pwsh
+def test_the_slug_rule_against_the_pin_moves_hy_n_only(tmp_path: Path) -> None:
+    """Every ship file of ships-2026.12 (110): the catalog name is the file's name without the maker's code (the old rule
+    gives every file id from it). Exactly one id moves, hy_n -> hyun; hyun stays. Any other move turns this red, and the
+    plan says: fix the slugs with an id map instead of a new rule (SD-B approval)."""
+    pin = json.loads((FIXTURES / 'pin-ships-2026.12.json').read_text(encoding='utf-8'))['ships']
+    assert len(pin) == 110
+    names = {sid: name.split(' ', 1)[1] for sid, name in pin.items()}
+    got = importer.ship_ids(write_json(tmp_path / 'catalog.json', catalog([ship(n, None, []) for n in names.values()])),
+                            tmp_path / 'ids.json')
+    assert {sid: got[names[sid]] for sid in pin if got[names[sid]] != sid} == {'hy_n': 'hyun'}
+    assert got[names['hyun']] == 'hyun'

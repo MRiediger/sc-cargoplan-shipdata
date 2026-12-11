@@ -32,8 +32,14 @@ def grid(name: str, size: list[int], at: list[float], max_scu: int = 4, transfor
             'maxContainerScu': max_scu, 'external': False, 'transform': t}
 
 
+def guid(n: int) -> str:
+    """A GUID per number, in the format the API's id has since 10 Dec 2026 (run 48818099320)."""
+    return f'00000000-0000-4000-8000-{n:012d}'
+
+
 def ship(name: str, class_name: str | None, grids: list[dict], manufacturer: str = 'TEST', sid: int = 1) -> dict:
-    return {'id': sid, 'className': class_name, 'name': name, 'manufacturer': manufacturer,
+    """A catalog ship as the API answers since 10 Dec 2026: id a GUID, rsiId the RSI id (SD-B)."""
+    return {'id': guid(sid), 'rsiId': sid, 'className': class_name, 'name': name, 'manufacturer': manufacturer,
             'cargoScu': sum(g['scu'] for g in grids), 'containerSizes': [1, 2, 4], 'grids': grids}
 
 

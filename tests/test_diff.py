@@ -3,7 +3,7 @@ gone ships, model changes counted apart (a re-export comes without a build chang
 import json
 from pathlib import Path
 
-from shipdata import diff
+from shipdata import diff, rules
 
 SHIP = {'schemaVersion': 6, 'id': 'alpha', 'name': 'TEST Alpha', 'modelKey': 'test-alpha',
         'source': 'cryon.rocks (Motherlode) 4.10.3-LIVE.1, 2026-11-12T20:50:33.036Z', 'totalScu': 4,
@@ -90,7 +90,7 @@ def test_split_gone_counts_only_ships_newly_gone() -> None:
 
 def quiet() -> dict:
     return dict(changes=diff.ShipChanges(same=['alpha']), models=diff.ModelChanges(same=['TEST_A']), back=[],
-                order_changed=[], import_stops=[])
+                order_changed=[], import_stops=[], name_changed=[])
 
 
 def test_nothing_changed_when_only_long_gone_ships_are_missing() -> None:
@@ -106,6 +106,7 @@ def test_nothing_changed_when_only_long_gone_ships_are_missing() -> None:
     ('back', ['cyclone']),
     ('order_changed', ['alpha']),
     ('import_stops', ['alpha']),
+    ('name_changed', ['idris_m']),
 ])
 def test_each_change_counts(what: str, value: object) -> None:
     """P4: back (the manifest must clear missingSince), another grid order and an import stop (overlap, hand check, a
@@ -114,3 +115,14 @@ def test_each_change_counts(what: str, value: object) -> None:
     args = quiet()
     args[what] = value
     assert diff.nothing_changed(**args) is False
+
+
+def test_ids_are_not_compared_like_source() -> None:
+    """Condition C for the id map (SD-B approval): the first run after SD-B against a release without ids, and a changed
+    guid alone, change nothing - otherwise all 102 ships would count as changed. Only a name change against ids.name
+    counts (it goes to verify's rename stop), and the first run has no name to compare."""
+    first = {'alpha': {'modelKey': 'test-alpha', 'racksSha256': 'r', 'ids': None}, 'beta': {'modelKey': 'test-beta', 'racksSha256': 'q'}}
+    assert rules.name_changes(first, {'alpha': 'Alpha', 'beta': 'Beta'}) == {}
+    later = {'alpha': {'modelKey': 'test-alpha', 'racksSha256': 'r', 'ids': {'guid': 'g-old', 'rsiId': 1, 'name': 'Alpha'}}}
+    assert rules.name_changes(later, {'alpha': 'Alpha'}) == {}
+    assert diff.nothing_changed(**quiet()) is True

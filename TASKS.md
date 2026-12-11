@@ -774,8 +774,29 @@ mit genau einer Hyūn-Datei. Schedule aktiv.
     - Die Id-Karte nimmt `guid` aus API-`id` (Seiten-`guid` nur als Rückfall für alte gespeicherte Antworten) und
       `rsiId` aus API-`rsiId`; `null` bleibt `null` und ist kein Stopp.
     - „Schiff ohne GUID → Stopp“ ist scharf. Der Plan bleibt unverändert.
-  - **Nebenbefund außerhalb von SD-B:** `hologramUrl` (str 102) ist neu in der API und wird nicht gelesen. Ob es die
-    Modell-URL ist und den Seiten-Scraper ablösen kann, ist nicht geprüft (A4, eigener Task).
+  - **Nebenbefund außerhalb von SD-B:** siehe unten.
+
+**SD-B Schritte 3–4 – Pin-Fixture und Tests zuerst (11.12.2026):**
+- **Fixture** `tests/fixtures/pin-ships-2026.12.json`: Id + `name` der 110 Dateien aus `ships.zip` von
+  `ships-2026.12`, nur Namen. Die Zahl ist gegen den Abschnitt `ships` des Manifests geprüft. Einziger Name mit
+  Nicht-ASCII ist „GAMA Hyūn“. Gegenprobe mit einer Wegwerf-Nachbildung: Die alte Regel ergibt aus „Name ohne
+  Hersteller-Kürzel“ alle 110 Datei-Ids, die neue verschiebt genau `hy_n → hyun`.
+- **`conftest.ship`** hat die belegte Form, die die API seit dem 10.12. liefert (`id` GUID, `rsiId` Zahl). Die alte
+  Form bauen zwei Tests in `test_fetch.py` ausdrücklich nach (`OLD_API`).
+- **Drei Pipeline-Tests** erwarten jetzt `verify` = 2 bei einem neu verschwundenen Schiff (Präzisierung 7), der Rest
+  bleibt.
+- **Rot, Python** (Scratch-venv): `33 failed, 249 passed, 22 skipped in 1.48s`. Gründe: fehlender Code
+  (`AttributeError` in `rules`, `TypeError` für `name_changed`, `KeyError: 'ids'`, Manifest-Prüfung fehlt).
+- **Rot, pwsh:** pwsh 7 ist nicht installiert, deshalb lief der Ersatz-Shim mit Windows PowerShell 5.1
+  (`-ExecutionPolicy Bypass` nur für den Prozess, `chcp 65001`). **Vermerk: Für die pwsh-Tests zählt als Beleg nur
+  der Dispatch.**
+  - `test_import.py`: `5 failed, 10 passed in 7.13s`. Die 10 alten sind grün; die 5 neuen fallen, weil die alte Regel
+    `hy_n.json` schreibt, Hyun/Hyūn zwei Dateien ergeben und `ship_ids` fehlt.
+  - `test_pipeline.py` läuft lokal nicht: Node und meshoptimizer fehlen, und `verify` ruft sie für die
+    Werkzeugversionen. Er läuft nur auf dem Runner.
+
+**Nebenbefund außerhalb von SD-B** (aus Schritt 2): `hologramUrl` (str 102) ist neu in der API und wird nicht gelesen. Ob es die
+Modell-URL ist und den Seiten-Scraper ablösen kann, ist nicht geprüft (A4, eigener Task).
 
 ### [ ] SD-C Hyūn: eine Datei, Id `hyun`
 
