@@ -46,7 +46,8 @@ A data release `ships-YYYY.MM[.N]` has these assets, all flat (SD4; GitHub asset
  "ships": {
   "100i": {"source": "cryon.rocks (Motherlode) 4.10.3-LIVE.13165946, 2026-11-16T11:36:30.299Z",
            "modelKey": "orig-100i", "racksSha256": "<sha256>", "orderKeys": ["2x2x1@-1.6,0.0,0.4"],
-           "missingSince": null, "follows": null}
+           "missingSince": null, "follows": null,
+           "ids": {"guid": "990354c2-…", "rsiId": 159, "name": "100i"}}
  }
 }
 ```
@@ -74,6 +75,7 @@ A data release `ships-YYYY.MM[.N]` has these assets, all flat (SD4; GitHub asset
 | `ships.<id>.orderKeys` | The ship's grids in catalog order, one `size@x,y,z` each (the import's `OrderKey`: grid size and the catalog transform's translation in the game frame, metres, one decimal; `""` for a grid without transform). `null`: order not known, not compared (the seed's ships not in its catalog: 135c, 600i Executive, F7C, Cyclone) until a run writes the ship from a catalog. | `diff` compares grid order with the last release instead of the last catalog: the same grids in another order would move cargo in saved plans to other racks (app V1, 350r). Derived like `racksSha256`; the catalog stays out of releases and caches (D2, SD7). |
 | `ships.<id>.missingSince` | Date of the first run that no longer found the ship in the catalog; otherwise `null`. | Rule "gone": the ship is never deleted. After 3 runs it gets a backlog line. Back in the catalog → `null` again (SD6, rule "back"). |
 | `ships.<id>.follows` | The base ship whose data a gone variant takes; otherwise `null`. | Rule "variant"; back in the catalog → `null` (SD6). |
+| `ships.<id>.ids` | Optional; `null` or `{guid, rsiId, name}`: Motherlode's ids of the ship and its catalog name, the id map of the pipeline. `guid` is the API's `id` when it has the GUID format (since 10 Dec 2026), else the page's `guid`; `rsiId` the API's `rsiId`, `null` when it has none (2 ships in Dec 2026); `name` the catalog name. Missing values stay `null`, nothing is guessed. Written for every ship from the catalog in this run, carried on from the last release for the others (gone, follows). **Never compared** by `diff` (condition C, like `source`). Releases before SD-B have none. | The key across runs is `modelKey` + name key, not an id (SD15): a new GUID is a notice, a new name with the same file id a stop. Not in the ship files: the app's `ShipDto` disallows unknown fields; its manifest reader skips unknown fields and reads no `ships` section (`ShipDataManifest.cs`, since v0.6.0). Addendum SD15 to SD2. |
 
 Not in the manifest, on purpose:
 - the runner image: hashes are the same across machines;
