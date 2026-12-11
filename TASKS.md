@@ -749,6 +749,19 @@ anders → Stopp; Schiff fehlt → Stopp; Slug-Regel gegen den Pin; Hyun/Hyūn �
 zusammengelegt; keine GUID als Zahl geparst). Dry-Run gegen die Live-Antwort grün bis auf bekannte Stopps (600i EE),
 mit genau einer Hyūn-Datei. Schedule aktiv.
 
+**SD-B Schritt 2 – Report der API-Felder (11.12.2026):**
+- `fetch.id_report` schreibt Namen, JSON-Typ und Anzahl je Feld der API-Schiffe, die Zahl der Werte im GUID-Format und
+  den Abgleich mit der Seite per `className`: „API id = page guid“, „API rsiId = page id“. Werte stehen nicht drin
+  (A17).
+- Ziel ist der Abschnitt `apiFields` in `work/fetch.json`, eine Logzeile und die Summary von `fetch`. Eine eigene
+  Datei `work/api-fields.json` gibt es nicht: `fetch.json` liegt schon im Artefakt `reports-chain`, Workflow und
+  `test_workflow.py` bleiben unverändert.
+- Lokal (Scratch-venv Python 3.15, pytest 9.2.0, numpy 2.5.3, opencv 5.0.0.93; ohne pwsh):
+  - rot: `4 failed, 14 passed in 0.25s` (`test_fetch.py`; `AttributeError … id_report` ×3, `KeyError: 'apiFields'`);
+  - grün: `18 passed in 0.14s`;
+  - komplett: `259 passed, 15 skipped in 1.99s`.
+- Dispatch `dry-run` auf `feat/sd-b-guid-ids` (Martin): offen.
+
 ### [ ] SD-C Hyūn: eine Datei, Id `hyun`
 
 Folgt aus SD-B. In `ships-2026.12.1` bleibt `hyun.json`, `hy_n.json` entfällt. Wer aktiv `hy_n` gewählt hat, fällt

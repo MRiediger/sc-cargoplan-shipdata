@@ -120,3 +120,53 @@ def test_prune_keeps_the_current_hash_and_removes_older_ones_of_that_class(tmp_p
     removed = fetch.prune_models(d, {f'TEST_A-{H12}.glb', 'TEST_B-111111111111.glb'})
     assert removed == ['TEST_A-000000000000.glb']
     assert sorted(p.name for p in d.iterdir()) == sorted([f'TEST_A-{H12}.glb', 'TEST_B-111111111111.glb'])
+
+
+# SD-B step 2: the API's id fields are named by a report from the runner (no local key, SD-A K2) - names, JSON types and
+# counts only, never a value (A17), and how the API's ids agree with the page's `id` and `guid` (joined by className).
+G1, G2 = '153f546b-0000-4000-8000-000000000001', '99000000-1234-4321-8765-000000000002'
+
+
+def page_ship(cls: str, rsi: int, guid: str) -> dict:
+    return {'id': rsi, 'guid': guid, 'className': cls, 'name': cls, 'modelUrl': f'{BASE}{cls}-{H12}.glb'}
+
+
+def test_the_id_report_names_fields_types_and_guid_counts_without_values() -> None:
+    api = catalog([dict(ship('Alpha', 'TEST_A', []), id=G1, rsiId=330), dict(ship('Beta', 'TEST_B', []), id=G2, rsiId=7)])
+    page = [page_ship('TEST_A', 330, G1), page_ship('TEST_B', 8, G2)]
+    r = fetch.id_report(api, page)
+    assert r['ships'] == 2 and r['joined'] == 2
+    assert r['fields']['id'] == {'str': 2} and r['fields']['rsiId'] == {'int': 2} and r['fields']['className'] == {'str': 2}
+    assert r['guidFormat'] == {'id': 2}
+    assert r['agree'] == {'apiIdIsPageGuid': 2, 'apiRsiIdIsPageId': 1}
+    text = json.dumps(r)
+    assert G1 not in text and G2 not in text and 'Alpha' not in text and '330' not in text
+
+
+def test_the_id_report_of_the_old_answer_has_no_rsi_id_and_no_guid() -> None:
+    """Before 10 Dec the API's id was a number; the report says so instead of guessing (fields left out, counts 0)."""
+    r = fetch.id_report(API, [page_ship('TEST_A', 1, G1)])
+    assert r['fields']['id'] == {'int': 2} and 'rsiId' not in r['fields']
+    assert r['fields']['className'] == {'str': 1, 'null': 1}
+    assert r['guidFormat'] == {} and r['joined'] == 1
+    assert r['agree'] == {'apiIdIsPageGuid': 0, 'apiRsiIdIsPageId': 0}
+
+
+def test_a_guid_of_digits_only_counts_as_a_guid_and_a_number_never_does() -> None:
+    digits = '12345678-1234-1234-1234-123456789012'
+    api = catalog([dict(ship('Alpha', 'TEST_A', []), id=digits), dict(ship('Beta', 'TEST_B', []), id=12345678)])
+    r = fetch.id_report(api, [])
+    assert r['fields']['id'] == {'str': 1, 'int': 1} and r['guidFormat'] == {'id': 1}
+
+
+def test_fetch_writes_the_id_report_into_fetch_json(tmp_path: Path) -> None:
+    from shipdata import stages
+    from shipdata.log import Reporter
+    saved = tmp_path / 'saved'
+    write_json(saved / 'api.json', catalog([dict(ship('Alpha', 'TEST_A', [grid('a', [2, 2, 1], [0, 0, 0])]), id=G1, rsiId=330)]))
+    write_json(saved / 'page-ships.json', [page_ship('TEST_A', 330, G1)])
+    p = stages.Paths(tmp_path / 'root')
+    assert stages.fetch_stage(p, Reporter(p.out), saved, catalog_only=True) == 0
+    info = json.loads((p.work / 'fetch.json').read_text(encoding='utf-8'))
+    assert info['apiFields']['guidFormat'] == {'id': 1}
+    assert info['apiFields']['agree'] == {'apiIdIsPageGuid': 1, 'apiRsiIdIsPageId': 1}

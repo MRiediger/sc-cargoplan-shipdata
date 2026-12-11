@@ -93,6 +93,8 @@ def fetch_stage(p: Paths, log: Reporter, saved: Path | None, catalog_only: bool)
     save_json(p.w('catalog.json'), catalog)
     for n in notes:
         log.line(n)
+    ids = fetch.id_report(api, page)            # SD-B step 2: names, types and counts of the id fields, no values
+    log.line(fetch.id_report_text(ids))
     with_url = sum(1 for s in catalog['ships'] if s.get('modelUrl'))
     models: dict[str, dict] = {}
     if not catalog_only:
@@ -100,7 +102,7 @@ def fetch_stage(p: Paths, log: Reporter, saved: Path | None, catalog_only: bool)
         requests['model'] = sum(1 for m in models.values() if m['status'] != 'cached')
     unavailable = {c: m for c, m in models.items() if m['status'] == 'unavailable'}
     save_json(p.w('fetch.json'), {'gameBuild': catalog['gameBuild'], 'updatedAt': catalog['updatedAt'], 'origin': origin,
-                                  'catalogOnly': catalog_only, 'requests': requests, 'models': models})
+                                  'catalogOnly': catalog_only, 'requests': requests, 'models': models, 'apiFields': ids})
     for k, v in requests.items():
         log.num(f'fetch.requests.{k}', v)
     log.num('fetch.ships', len(catalog['ships']))
@@ -108,7 +110,8 @@ def fetch_stage(p: Paths, log: Reporter, saved: Path | None, catalog_only: bool)
     counts = {s: sum(1 for m in models.values() if m['status'] == s) for s in ('cached', 'fetched', 'unavailable')}
     log.say('fetch', f"catalog from {origin}; {'no models (--catalog-only)' if catalog_only else f'{with_url} model URLs against cache/models'}",
             f"{catalog['gameBuild']}, updatedAt {catalog['updatedAt']}, {len(catalog['ships'])} ships, {with_url} with a model; "
-            f"models {counts}; requests: {requests['api']} API call, {requests['page']} page GET, {requests['model']} model GET",
+            f"models {counts}; requests: {requests['api']} API call, {requests['page']} page GET, {requests['model']} model GET; "
+            f"{fetch.id_report_text(ids)}",
             'none' if not unavailable else
             f"{len(unavailable)} models unavailable ({', '.join(sorted(unavailable)[:8])}{'...' if len(unavailable) > 8 else ''}): "
             'their ships keep the last hologram and outline')
