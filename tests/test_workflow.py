@@ -7,7 +7,7 @@ plain block YAML written by hand; a test that needs a parser would be a new depe
   artifacts carry reports only: no catalog, ship files, holograms, pictures (A17, SD7, SD10)
   every report artifact carries tools/pins.json, so it keeps the out/ and work/ layout
   every action is pinned in TOOLS.md with the same version (no new dependency without a pin)
-  cron 23 4 1 * * (D3), permissions {} at the top, chain timeout >= 90 min (T12.1: full run ~61 min locally)"""
+  cron 23 4 1 * * (D3) - paused by SD-A until SD-B, the line kept as a comment -, permissions {} at the top, chain timeout >= 90 min (T12.1: full run ~61 min locally)"""
 import json
 import re
 
@@ -16,6 +16,7 @@ from conftest import ROOT, TOOLS
 YML = ROOT / '.github' / 'workflows' / 'ship-data.yml'
 ALLOWED_RUN = ('python -I tools/run.py ', 'python -I -m pytest ', 'python -m pip install ', 'npm ci ')
 FORBIDDEN_IN_ARTIFACTS = ('catalog', 'stage', 'ships', '.holo', '.png', 'cache', 'previous-release', 'raw')
+PAUSE_MARKER = '# paused by SD-A (2026-12-11) until SD-B is merged'
 
 
 def lines() -> list[str]:
@@ -124,9 +125,13 @@ def test_every_action_is_pinned_in_tools_md() -> None:
     assert used and [u for u in used if f'`{u}`' not in tools_md] == []
 
 
-def test_schedule_permissions_and_timeouts() -> None:
+def test_schedule_paused_permissions_and_timeouts() -> None:
     text = YML.read_text(encoding='utf-8')
-    assert "    - cron: '23 4 1 * *'" in text
+    # SD-A (11 Dec 2026): the monthly cron is paused until SD-B is merged - the run cannot tell a rename from a new ship
+    # (docs/sd-a-abruf.md). SD-B turns this back into "    - cron: '23 4 1 * *'" active.
+    assert PAUSE_MARKER in text
+    assert "  #   - cron: '23 4 1 * *'" in text
+    assert not any(l.strip() == 'schedule:' for l in lines())
     assert '\npermissions: {}\n' in text
     chain = jobs()['chain']
     assert int(next(l.split(':')[1] for l in chain if l.strip().startswith('timeout-minutes:'))) >= 90
