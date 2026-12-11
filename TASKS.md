@@ -658,6 +658,122 @@ Gemessen in WSL Ubuntu 24.04 mit den Pins (`wsl -u root`). Anfragen der Session:
 
 ---
 
+## Shipdata-Session `ships-2026.12.1` (gestartet 11.12.2026)
+
+**Zielbild:** Motherlodes Id-Wechsel (10.12.2026: `id` = GUID je Datensatz, frühere RSI-Id in `rsiId`) sicher
+überstehen, eine Hyūn-Datei, Rayari-/Shubin-Orte, zwei Hub-Pools, dann Data-Release `ships-2026.12.1`. **Harter
+Auslöser** (App, D113-Addendum Release v0.10.1): vor dem nächsten App-Release. Reihenfolge SD-A … SD-E, Release;
+ein Task pro Session. Entscheidungen als SD-Nummern; **SD15 ist für SD-B reserviert**. Festlegungen von Martin
+(10./11.12.):
+- Schlüssel bleibt `modelKey` + normalisierter Name; GUID und `rsiId` werden mitgeführt, nicht als Schlüssel genutzt.
+- `hyun.json` bleibt, `hy_n.json` entfällt.
+- Hub-Pools per Override, keine Regel.
+- Die Session wartet nicht auf Sciirofs Bereinigung.
+
+### [ ] SD-A Schutz: lesender Abruf, Id-Leser, Pipeline-Termin (Plan freigegeben 11.12.2026 mit K1–K3, `docs/plans/SD-A-schutz.md`, Branch `feat/sd-a-schutz`)
+
+**Warum:** Der Id-Wechsel ist live. Bevor gebaut wird, muss klar sein, was der nächste automatische Lauf damit täte.
+
+**Präzisierung in der Planphase, ratifiziert durch Freigabe (11.12.2026):**
+1. `tests/test_workflow.py` prüft den Pausenzustand des Schedules. Der Startprompt nannte „Commit nur am Workflow“,
+   aber ohne den Test wird der `Tests`-Schritt jedes Laufs rot.
+2. **K1:** Martin pusht den Branch vor dem Dispatch.
+3. **K2:** Es gibt keinen lokalen Key. Fehlen GUID oder `rsiId` auf der Seite, bleibt das eine offene Lücke mit zwei
+   Wegen für SD-B (Report-Schritt auf dem Runner oder Key-Rotation).
+4. **K3:** Die Merge-Regel ist ein eigener Punkt unter SD-B.
+5. Die Tabelle hat 102 Zeilen (Seite) + 8 Dateien ohne Eintrag statt „110 Zuordnungen“. „`rsiId` == alte `id`“ ist
+   nicht belegbar: Die alte Id wurde nie gespeichert, und es gibt keinen alten Katalog mehr.
+
+**Akzeptanz:**
+- [x] Tabelle der Zuordnungen in `docs/sd-a-abruf.md`: 102 Schiffe → Datei-Id, GUID 102 / 102, `id` (Seite), dazu 8
+  Dateien ohne Eintrag
+- [x] Liste der Id-Leser mit Datei und Zeile (`docs/sd-a-abruf.md` Abschnitt 3): Produktionscode liest die `id`
+  nirgends
+- [x] Lauftermin: 01.01.2027, 04:23 UTC
+- [x] Aussage: **Schedule ausgesetzt** am 11.12.2026 bis SD-B (`95e8546`, wirksam mit dem Merge nach `main`)
+- [x] Dry-Run auf `feat/sd-a-schutz` (Martin klickt), Lauf [48810001222](https://github.com/MRiediger/sc-cargoplan-shipdata/actions/runs/48810001222), `pytest` `270 passed in 34.60s`
+- [ ] `rsiId` der API belegt – **offen (K2)**, blockiert nicht
+- [ ] Abnahme Martin, Merge `--no-ff` nach `main` (Martin pusht)
+
+**SD-A Befund (11.12.2026):**
+1. **Anfragen:** Dispatch 1 API-Call, 1 Seiten-GET, 1 Modell-GET; lokal 1 Seiten-GET ohne Key; 0 Commits außer
+   Plan, Schedule und Doku.
+2. **Seite:** 102 Schiffe.
+   - Felder `id, guid, className, name, maker, cargo, sizes, grids, modelUrl`.
+   - `guid` 102 / 102 im GUID-Format, eindeutig.
+   - `id` ganzzahlig und eindeutig, 100 positiv (159 … 330), 2 negativ: 600i EE −1296363801, F7C Mk II −750229354.
+   - Der Feldname `rsiId` ist ohne Key nicht zu sehen.
+3. **Id-Leser:** Datei-Id = `Get-ShipId(name)` (`import-motherlode.ps1:113-118`). Die Motherlode-`id` geht nur
+   ungelesen nach `work/catalog.json`. Numerisch ist sie nur in Fixtures (`conftest.py:36`, `test_fetch.py:15-23`).
+   Die App lehnt unbekannte Felder in Schiffsdateien ab (`ShipJsonContext.cs:10`, `Disallow`).
+4. **Hyūn:** upstream einmal (`id` 330). In `ships-2026.12` ist `hyun` der SD6-Rest (`missingSince 2026-12-01`).
+   Im Dry-Run gilt `hyun` jetzt als **Variante von `hy_n`** (racks gleich).
+5. **Eine Umbenennungs-Erkennung gibt es nicht** (im Startprompt als Auflage H2 v0.9.1 angenommen).
+   - Eine Umbenennung kommt als neu + verschwunden an; Stopp erst bei mehr als 3 (`rules.py:5`).
+   - Am 01.12. ging `hyun` → `hy_n` ohne Stopp durch.
+6. **Dry-Run** (Katalog 11.12.):
+   - diff: 1 zurück und geändert (600i EE), 0 neu, 0 neu verschwunden, 101 gleich.
+   - build: 1 Modell in 26 s.
+   - verify: **1 Stopp** `judge orig-600i-executive-edition` (SD5 Fall 4, Hausdorff 0,0029 → 0,0045) → PR-Pfad.
+   - Hauling: neuer Commit `997c6a2e221c`, 28 Positionen verschoben.
+   - Version `ships-2026.12.1`; `release --dry-run` 107 Assets, 32 747 149 B.
+   - Der Stopp kommt zufällig vom 600i EE, nicht vom Id-Wechsel.
+7. **Punkt-Release:** `next_version` gibt im Dezember automatisch `ships-2026.12.1`. Ein eigener Weg ist nicht nötig.
+
+### [ ] SD-B Id-Wechsel: GUID, `rsiId`, Schlüssel und Stopp-Regeln (Branch `feat/sd-b-guid-ids`, SD15)
+
+**Warum:** Die Pipeline muss Umbenennungen erkennen und Hyūn/Hyun als ein Schiff führen, bevor der Monatslauf wieder
+läuft.
+- Schlüssel über Läufe `modelKey` + normalisierter Name (NFD ohne Mn, ohne Leerzeichen, Großschreibung, wie App-D137).
+  Die Motherlode-`id` ist kein Schlüssel.
+- Slug-Regel faltet Diakritika („Hyūn“ → `hyun`). Ein Test über alle Ids des Pins zeigt `hyun`/`hy_n` als einzigen
+  Unterschied, sonst bleibt die alte Regel und eine Id-Karte (`ids.json`) kommt.
+- **Merge-Regel (K3 SD-A):** Fällt der Slug eines Datensatzes unter der neuen Regel auf eine bestehende Datei
+  (Hyūn → `hyun`), wird die Datei mit dem abweichenden Slug (`hy_n.json`) entfernt und im Lauf-Report als `merged`
+  genannt. SD6 `missingSince` greift dafür nicht (ebenso die Variantenregel, SD-A Befund 4).
+- **Umbenennung als Stopp-Regel** (SD-A Befund 5): gleicher `modelKey`, anderer normalisierter Name → Stopp mit PR.
+  Verschwinden ohne Basis → Stopp mit PR, keine stille Neuanlage. SD6 „wieder da“ bleibt.
+- Id-Wechsel bei gleichem `modelKey` und Namen: kein Stopp, eine Notice je Schiff. Beim ersten Lauf nach dem Wechsel
+  ist „Zahl der Id-Wechsel == Zahl der Schiffe, kein Name geändert“ der Check, sonst Stopp mit PR.
+- GUID und `rsiId` nur in der Pipeline-internen Id-Karte bzw. im Lauf-Report, **nie in den Schiffsdateien**: Die App
+  lehnt unbekannte Felder ab (SD-A Befund 3). Wege ohne lokalen Key (SD-A K2):
+  - Report-Schritt auf dem Runner (nur `id`, `rsiId`/`guid`, Name, A17-konform);
+  - Key-Rotation;
+  - `guid` der Seite.
+- Dedupe zweier Datensätze mit gleichem Schlüssel → eine Datei, die neuere liefert. Legitime Varianten (4 ×
+  `anvl-carrack`, 3 × `argo-mole`, 2 × `anvl-valkyrie`, 2 × `cnou-mustang-alpha`) bleiben getrennt.
+- **Schedule wieder an, Test zurück** (`tests/test_workflow.py` auf den aktiven Cron).
+
+**Akzeptanz:** Tests zuerst rot (Fixture mit GUID und `rsiId`; alle Ids gewechselt → durch mit n Notices; Id + Name
+anders → Stopp; Schiff fehlt → Stopp; Slug-Regel gegen den Pin; Hyun/Hyūn → eine Datei `hyun.json`; Varianten nicht
+zusammengelegt; keine GUID als Zahl geparst). Dry-Run gegen die Live-Antwort grün bis auf bekannte Stopps (600i EE),
+mit genau einer Hyūn-Datei. Schedule aktiv.
+
+### [ ] SD-C Hyūn: eine Datei, Id `hyun`
+
+Folgt aus SD-B. In `ships-2026.12.1` bleibt `hyun.json`, `hy_n.json` entfällt. Wer aktiv `hy_n` gewählt hat, fällt
+einmal auf die Hull A zurück: eine Zeile in den Notes des Data-Release (App-D137), keine Migration. Wiki und App-Notes
+gehören zum nächsten App-Release (H3), nicht hierher.
+
+### [ ] SD-D Positionen: Rayari- und Shubin-Orte mit Mond (Branch `feat/sd-d-moon-positions`)
+
+Fehlende Orte im Starmap-Stand finden (Quelle oder Filter?). Fehlen sie in der Quelle, kommt ein Override mit
+Herkunft je Zeile. `positions.json` bleibt Schema 1, additiv. Datentest „jeder Pickup-/Dropoff-Ort aller Templates hat
+eine Position“. Hinweis aus SD-A: Der Hauling-Commit `997c6a2e221c` verschiebt 28 Positionen.
+
+### [ ] SD-E Hub-Pools: Port Tressler in Tin 56.000 und Tungsten 50.250 (Branch `feat/sd-e-hub-pools`)
+
+Daten-Override mit Herkunft (Scan Martin 09.12.2026), keine allgemeine Regel. `hauling-templates.json` bleibt
+Schema 1. Golden: alle anderen Pools bitgleich.
+
+### [ ] Release `ships-2026.12.1`
+
+Dispatch ohne Dry-Run im Dezember (Version automatisch, SD-A Befund 7). Wegen des 600i EE läuft er über den Daten-PR,
+und Martins Merge veröffentlicht. Keine neuen Felder in den Schiffsdateien. Notes: Hyūn einmal, Rayari/Shubin, zwei
+Pools, Id-Wechsel upstream. Prüfung am Download mit App v0.10.1. Danach App-Seite: Pin-Bump im nächsten App-Release.
+
+---
+
 ## Lehren
 
 Regeln aus Fehlern, die durchgerutscht sind. Gelten für jeden Task. Übernommen aus `sc-cargoplan`, soweit sie hier treffen.
