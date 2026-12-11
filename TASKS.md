@@ -813,7 +813,13 @@ mit genau einer Hyūn-Datei. Schedule aktiv.
   - Gefunden dabei: ein Testfehler, kein Codefehler. Der Seed schreibt `ids: null`, statt das Feld wegzulassen.
 - **Unter dem Shim** fällt `test_versions.py::test_tool_versions_match_the_pins`: Der Shim schaltet den pwsh-Test
   scharf, und Node fehlt lokal. Ohne Shim wird der Test übersprungen; auf dem Runner läuft er.
-- **Gate offen:** Dispatch `dry-run` auf `feat/sd-b-guid-ids` (Martin).
+- **Gate, erster Dispatch (Lauf 48822684349): rot im Schritt `Tests`**, `1 failed, 303 passed in 59.24s`:
+  `test_hyun_and_hy_n_become_one_file_hyun_with_merged_in_the_report` fand `out/say-local.jsonl` nicht.
+  - Ursache: ein Testfehler, kein Codefehler. `Reporter.say` schreibt nach `say-<GITHUB_JOB>.jsonl`, auf dem Runner
+    `say-chain.jsonl`. Der Wegwerf-Lauf prüfte die Datei nicht.
+  - Behoben: Der Test liest den Namen aus `GITHUB_JOB` wie der Reporter. Lokal mit `GITHUB_JOB=chain`:
+    `282 passed, 22 skipped in 1.78s`. Der Pipeline-Test selbst läuft nur auf dem Runner.
+- **Gate offen:** zweiter Dispatch `dry-run` auf `feat/sd-b-guid-ids` (Martin).
 
 **Nebenbefund außerhalb von SD-B** (aus Schritt 2): `hologramUrl` (str 102) ist neu in der API und wird nicht gelesen. Ob es die
 Modell-URL ist und den Seiten-Scraper ablösen kann, ist nicht geprüft (A4, eigener Task).

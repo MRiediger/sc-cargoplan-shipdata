@@ -2,6 +2,7 @@
 diff -> build -> verify -> release --dry-run. Checks the hand-overs in work/, not the hologram chain (test_acceptance.py)."""
 import hashlib
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -236,5 +237,6 @@ def test_hyun_and_hy_n_become_one_file_hyun_with_merged_in_the_report(tmp_path: 
     found = json.loads((root / 'work' / 'verify.json').read_text(encoding='utf-8'))['findings']
     assert [(f['rule'], f['id'], f['stop']) for f in found if f['rule'] == 'merged'] == [('merged', 'hy_n', False)]
     assert not [f for f in found if f['stop']]
-    said = [json.loads(line) for line in (root / 'out' / 'say-local.jsonl').read_text(encoding='utf-8').splitlines()]
+    job = os.environ.get('GITHUB_JOB', 'local')                                                  # file name as in Reporter.say
+    said = [json.loads(line) for line in (root / 'out' / f'say-{job}.jsonl').read_text(encoding='utf-8').splitlines()]
     assert 'merged hy_n into hyun' in next(s['found'] for s in said if s['step'] == 'verify')     # named in the summary
