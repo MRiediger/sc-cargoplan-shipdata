@@ -720,7 +720,7 @@ ein Task pro Session. Entscheidungen als SD-Nummern; **SD15 ist für SD-B reserv
    - Der Stopp kommt zufällig vom 600i EE, nicht vom Id-Wechsel.
 7. **Punkt-Release:** `next_version` gibt im Dezember automatisch `ships-2026.12.1`. Ein eigener Weg ist nicht nötig.
 
-### [ ] SD-B Id-Wechsel: GUID, `rsiId`, Schlüssel und Stopp-Regeln (Branch `feat/sd-b-guid-ids`, SD15)
+### [ ] SD-B Id-Wechsel: GUID, `rsiId`, Schlüssel und Stopp-Regeln (Branch `feat/sd-b-guid-ids`, SD15; Plan freigegeben 11.12.2026 mit Präzisierungen 1–9 und Hinweisen H1–H4, `docs/plans/SD-B-guid-ids.md`)
 
 **Warum:** Die Pipeline muss Umbenennungen erkennen und Hyūn/Hyun als ein Schiff führen, bevor der Monatslauf wieder
 läuft.
