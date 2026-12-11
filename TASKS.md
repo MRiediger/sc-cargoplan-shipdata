@@ -795,6 +795,26 @@ mit genau einer Hyūn-Datei. Schedule aktiv.
   - `test_pipeline.py` läuft lokal nicht: Node und meshoptimizer fehlen, und `verify` ruft sie für die
     Werkzeugversionen. Er läuft nur auf dem Runner.
 
+**SD-B Schritte 5–8 – Umsetzung, lokal grün (11.12.2026):**
+- `cf65f19` Import:
+  - Diakritika gefaltet (`Remove-Marks`, `Get-NameKey`).
+  - Dedupe oder `handcheck` statt `throw`, Report-Feld `name`, `-IdsOnly`.
+  - `test_import.py` unter dem 5.1-Shim: `15 passed in 7.31s`.
+- `b267a11` Pipeline:
+  - Ids im Katalog; Regeln in `verify` in der Reihenfolge merged → rename → Variante → verschwunden (ab 1).
+  - Namensänderung im Diff; `ids` im Manifest, unverglichen.
+- `a2a9680` Doku: SD15 mit H1–H3, SD6-Addendum, `manifest-format.md`, CLAUDE.md.
+- Schedule: Cron wieder aktiv, `ship-data.yml` byte-gleich zum Stand vor `95e8546`. `test_workflow.py` prüft wieder
+  den aktiven Cron (`test_schedule_permissions_and_timeouts`), erst rot (`1 failed, 9 passed`), dann grün.
+- **Lokal komplett** (Scratch-venv, ohne pwsh): `282 passed, 22 skipped in 1.43s`.
+- **`test_pipeline.py`** läuft lokal nur als Wegwerf-Lauf: im selben Prozess, mit festen Werkzeugversionen, weil
+  Node fehlt. Ergebnis `7 ok, 0 failed`, darunter Hyūn-Merge Ende-zu-Ende und „Katalog mit Ids gegen Release ohne Ids
+  = keine Änderung“.
+  - Gefunden dabei: ein Testfehler, kein Codefehler. Der Seed schreibt `ids: null`, statt das Feld wegzulassen.
+- **Unter dem Shim** fällt `test_versions.py::test_tool_versions_match_the_pins`: Der Shim schaltet den pwsh-Test
+  scharf, und Node fehlt lokal. Ohne Shim wird der Test übersprungen; auf dem Runner läuft er.
+- **Gate offen:** Dispatch `dry-run` auf `feat/sd-b-guid-ids` (Martin).
+
 **Nebenbefund außerhalb von SD-B** (aus Schritt 2): `hologramUrl` (str 102) ist neu in der API und wird nicht gelesen. Ob es die
 Modell-URL ist und den Seiten-Scraper ablösen kann, ist nicht geprüft (A4, eigener Task).
 
