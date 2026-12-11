@@ -721,7 +721,7 @@ ein Task pro Session. Entscheidungen als SD-Nummern; **SD15 ist für SD-B reserv
    - Der Stopp kommt zufällig vom 600i EE, nicht vom Id-Wechsel.
 7. **Punkt-Release:** `next_version` gibt im Dezember automatisch `ships-2026.12.1`. Ein eigener Weg ist nicht nötig.
 
-### [ ] SD-B Id-Wechsel: GUID, `rsiId`, Schlüssel und Stopp-Regeln (Branch `feat/sd-b-guid-ids`, SD15; Plan freigegeben 11.12.2026 mit Präzisierungen 1–9 und Hinweisen H1–H4, `docs/plans/SD-B-guid-ids.md`)
+### [x] SD-B Id-Wechsel: GUID, `rsiId`, Schlüssel und Stopp-Regeln (Branch `feat/sd-b-guid-ids`, SD15; Plan freigegeben 11.12.2026 mit Präzisierungen 1–9 und Hinweisen H1–H4, `docs/plans/SD-B-guid-ids.md`; abgenommen 11.12.2026)
 
 **Warum:** Die Pipeline muss Umbenennungen erkennen und Hyūn/Hyun als ein Schiff führen, bevor der Monatslauf wieder
 läuft.
@@ -849,13 +849,17 @@ mit genau einer Hyūn-Datei. Schedule aktiv.
   Runner. Wirksam erst mit dem Merge nach `main`.
 
 **Nebenbefund außerhalb von SD-B** (aus Schritt 2): `hologramUrl` (str 102) ist neu in der API und wird nicht gelesen. Ob es die
-Modell-URL ist und den Seiten-Scraper ablösen kann, ist nicht geprüft (A4, eigener Task).
+Modell-URL ist und den Seiten-Scraper ablösen kann, ist nicht geprüft (A4). Geführt im Backlog unter „Modell-URL aus der
+`/cargo-grids`-Antwort“, nach dem Release.
 
-### [ ] SD-C Hyūn: eine Datei, Id `hyun`
+### [x] SD-C Hyūn: eine Datei, Id `hyun` – erledigt durch SD-B (11.12.2026)
 
-Folgt aus SD-B. In `ships-2026.12.1` bleibt `hyun.json`, `hy_n.json` entfällt. Wer aktiv `hy_n` gewählt hat, fällt
-einmal auf die Hull A zurück: eine Zeile in den Notes des Data-Release (App-D137), keine Migration. Wiki und App-Notes
-gehören zum nächsten App-Release (H3), nicht hierher.
+Belegt im Gate-Lauf von SD-B (48830977184): `hy_n` als `merged`, eine Datei `hyun.json`. Offen bleibt nur die
+Notes-Zeile für Spieler, die `hy_n` gewählt haben, im Release-Schritt.
+
+Ursprünglicher Text: Folgt aus SD-B. In `ships-2026.12.1` bleibt `hyun.json`, `hy_n.json` entfällt. Wer aktiv `hy_n`
+gewählt hat, fällt einmal auf die Hull A zurück: eine Zeile in den Notes des Data-Release (App-D137), keine Migration.
+Wiki und App-Notes gehören zum nächsten App-Release (H3), nicht hierher.
 
 ### [ ] SD-D Positionen: Rayari- und Shubin-Orte mit Mond (Branch `feat/sd-d-moon-positions`)
 
@@ -871,8 +875,13 @@ Schema 1. Golden: alle anderen Pools bitgleich.
 ### [ ] Release `ships-2026.12.1`
 
 Dispatch ohne Dry-Run im Dezember (Version automatisch, SD-A Befund 7). Wegen des 600i EE läuft er über den Daten-PR,
-und Martins Merge veröffentlicht. Keine neuen Felder in den Schiffsdateien. Notes: Hyūn einmal, Rayari/Shubin, zwei
-Pools, Id-Wechsel upstream. Prüfung am Download mit App v0.10.1. Danach App-Seite: Pin-Bump im nächsten App-Release.
+und Martins Merge veröffentlicht. Keine neuen Felder in den Schiffsdateien. Notes:
+- Hyūn einmal (aus SD-C: wer `hy_n` gewählt hat, fällt einmal auf die Hull A zurück, App-D137);
+- Rayari/Shubin;
+- zwei Pools;
+- Id-Wechsel upstream.
+
+Prüfung am Download mit App v0.10.1. Danach App-Seite: Pin-Bump im nächsten App-Release.
 
 ---
 
@@ -905,6 +914,9 @@ Konsolidiert in T12.6b (19.11.2026). Jede Zeile: **was** – Anlass – Herkunft
 
 **Quelle Motherlode (Sciirof)**
 - **Modell-URL aus der `/cargo-grids`-Antwort** (ersetzt „Modell-Endpunkt“): `fetch` liest das Feld, wenn es da ist, sonst die Seite; die Summary zählt „from API / from page“; einen Monat beides, dann Scraper raus (SD-Eintrag). – **Anlass:** das Feld erscheint in der API (Feldname unbekannt, Task erst dann). – Sciirof 18.11.
+  - **Anlass eingetreten (SD-B Schritt 2, 11.12.2026):** Die API trägt `hologramUrl` (str 102). Zuerst prüfen, ob das
+    Feld die Modell-URL der Seite ersetzt und der Seiten-GET entfallen kann. Task **nach dem Release
+    `ships-2026.12.1`**, nicht in SD-B bis SD-E.
 - **Regel „override obsolete“:** liefert der Katalog eine Transform für ein Schiff aus `overrides.json`, endet der Lauf mit Stopp → PR „override obsolete“, der den Eintrag entfernt; nie still. Test, einmal provoziert rot. Heute fehlt die Regel (`rules.import_findings` liest `overrides.json` nur bei `kept`), der Stopp käme nur über SD5 Fall 4 mit dem Grund „Quellwechsel“. – **Anlass:** ein Lauf stoppt wegen Quellwechsel 135c (SD5 Fall 4; Holo-`model` heute „fleetyards (holo-v1)“, T12.6b Befund 2). – Sciirof 18.11. (135c-Transform angekündigt)
 - **600i Executive Edition** (`missingSince 2026-11-18`, Fleetyards-Daten, nie ein Motherlode-Modell): mit Modell läuft sie wie die F7C (SD5 Fall 4 → PR); die „> 3 Läufe“-Regel unten gilt für sie nicht. – **Anlass:** Sciirofs Antwort zum Modell (Nachricht T12.6b, Martin-Klick 3). – T12.6b Befund 3
 - **Cyclone** (`missingSince 2026-11-18`, Motherlode 4.10.2): kommt sie zurück, deckt SD6 „wieder da“ es ab, kein Task. – **Anlass:** 3 Läufe ohne sie (nach dem Lauf am 1.02.2027) → Entscheidung Martin wie unten. – Sciirof 18.11.
