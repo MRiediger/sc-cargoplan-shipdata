@@ -819,7 +819,34 @@ mit genau einer Hyūn-Datei. Schedule aktiv.
     `say-chain.jsonl`. Der Wegwerf-Lauf prüfte die Datei nicht.
   - Behoben: Der Test liest den Namen aus `GITHUB_JOB` wie der Reporter. Lokal mit `GITHUB_JOB=chain`:
     `282 passed, 22 skipped in 1.78s`. Der Pipeline-Test selbst läuft nur auf dem Runner.
-- **Gate offen:** zweiter Dispatch `dry-run` auf `feat/sd-b-guid-ids` (Martin).
+- **Gate, zweiter Dispatch (Lauf 48830977184, `816708e`): grün.** `chain` 2 min 29 s, Tests `304 passed in 44.70s`.
+  Gate, PR und Publish sind übersprungen wie bei jedem Dry-Run. Report `reports-chain` außerhalb des Repos gelesen.
+  - fetch: 102 Schiffe; `id` str 102 (GUID 102), `rsiId` int 100 / null 2; API-`id` = Seiten-`guid` 102/102.
+  - diff: 1 changed (`600i_executive_edition`), 0 new, 1 newly gone (`hy_n`), 2 back (`600i_executive_edition`,
+    `hyun`), 0 mit anderem Katalognamen, 101 same. Kein Schiff `changed` durch `ids` (Bedingung C).
+  - verify: `merged hy_n into hyun; ids: 102 notices; 1 stops, 115 notes`. Einziger Stopp
+    `judge orig-600i-executive-edition` (SD5 Fall 4, bekannt). Kein `rename`-, `gone`- oder Namensstopp. `cyclone`
+    bleibt Notice `gone` (`missingSince` 2026-11-18, vor SD15).
+  - **102 statt ≈ 101 Notices „id recorded“:** Die ≈ 101 im Plan waren geschätzt (101 Modelle). Die Regel gibt eine
+    Notice je anwesendem Katalog-Schiff, und der Katalog hat 102 Schiffe, darunter `hyun`. Damit gilt
+    „Zahl der Id-Wechsel = Zahl der Schiffe, kein Name geändert“.
+  - Dateien: `ships-2026.12` hatte 112 (110 Schiffe mit `hy_n.json` und `hyun.json`, `ts_module.json`,
+    `outlines.json`), `ships-2026.12.1` hat 111. Gelöscht wird im Stage nur „waiting“ (hier leer, keine Notice
+    `new-ship`) und „merged“ (`hy_n`); also genau eine Hyūn-Datei, `hyun.json`. 108 / 111 Dateien byte-gleich.
+  - release --dry-run: 107 Assets, 32 757 917 Bytes, 102 Holos.
+
+**SD-B Akzeptanz:**
+- [x] Tests zuerst rot: `33 failed, 249 passed, 22 skipped` (Python) und `5 failed, 10 passed` (`test_import.py`
+  unter dem 5.1-Shim), danach grün. Abgedeckt sind:
+  - Fixture mit GUID und `rsiId`;
+  - alle Ids gewechselt → n Notices; Id + Name anders → Stopp; Schiff fehlt → Stopp;
+  - Slug gegen den Pin; Hyun/Hyūn → `hyun.json`;
+  - Varianten nicht zusammengelegt; keine GUID als Zahl.
+- [x] pwsh-Tests auf dem Runner grün (lokal nur Shim, Vermerk Präzisierung 4): Lauf 48830977184, `304 passed`.
+- [x] Dry-Run gegen die Live-Antwort grün bis auf den bekannten Stopp 600i EE (Lauf 48830977184).
+- [x] Genau eine Hyūn-Datei `hyun.json`, `hy_n` im Report als `merged`.
+- [x] Schedule aktiv: Cron in `ship-data.yml`, `test_workflow.py::test_schedule_permissions_and_timeouts` grün auf dem
+  Runner. Wirksam erst mit dem Merge nach `main`.
 
 **Nebenbefund außerhalb von SD-B** (aus Schritt 2): `hologramUrl` (str 102) ist neu in der API und wird nicht gelesen. Ob es die
 Modell-URL ist und den Seiten-Scraper ablösen kann, ist nicht geprüft (A4, eigener Task).
