@@ -692,7 +692,8 @@ ein Task pro Session. Entscheidungen als SD-Nummern; **SD15 ist für SD-B reserv
 - [x] Lauftermin: 01.01.2027, 04:23 UTC
 - [x] Aussage: **Schedule ausgesetzt** am 11.12.2026 bis SD-B (`95e8546`, wirksam mit dem Merge nach `main`)
 - [x] Dry-Run auf `feat/sd-a-schutz` (Martin klickt), Lauf [48810001222](https://github.com/MRiediger/sc-cargoplan-shipdata/actions/runs/48810001222), `pytest` `270 passed in 34.60s`
-- [ ] `rsiId` der API belegt – **offen (K2)**, blockiert nicht
+- [x] `rsiId` der API belegt – war offen (K2), belegt in SD-B Schritt 2 (Lauf 48818099320: `rsiId` int 100 / null 2,
+  gleich der Seiten-`id` 100/100)
 - [x] Abnahme Martin (11.12.2026), Merge `--no-ff` nach `main` (Martin pusht)
 
 **SD-A Befund (11.12.2026):**
@@ -760,7 +761,21 @@ mit genau einer Hyūn-Datei. Schedule aktiv.
   - rot: `4 failed, 14 passed in 0.25s` (`test_fetch.py`; `AttributeError … id_report` ×3, `KeyError: 'apiFields'`);
   - grün: `18 passed in 0.14s`;
   - komplett: `259 passed, 15 skipped in 1.99s`.
-- Dispatch `dry-run` auf `feat/sd-b-guid-ids` (Martin): offen.
+- Dispatch `dry-run` auf `feat/sd-b-guid-ids` (Martin), Lauf
+  [48818099320](https://github.com/MRiediger/sc-cargoplan-shipdata/actions/runs/48818099320): `pytest` `274 passed in 46.59s`.
+  - **Befund:**
+    - Die API hat 102 Schiffe und die Felder `cargoScu, className, containerSizes, grids, hologramUrl, id, manufacturer,
+      name, rsiId`.
+    - `id`: str 102, alle im GUID-Format, gleich der Seiten-`guid` 102/102.
+    - `rsiId`: int 100, `null` 2, gleich der Seiten-`id` 100/100. Die 2 `null` gehören vermutlich zu den 2 negativen
+      Seiten-`id`s (600i EE, F7C Mk II); das ist ein Schluss aus den Zählern, Werte enthält der Report nicht.
+  - **Folge:**
+    - K2 (SD-A) ist geschlossen.
+    - Die Id-Karte nimmt `guid` aus API-`id` (Seiten-`guid` nur als Rückfall für alte gespeicherte Antworten) und
+      `rsiId` aus API-`rsiId`; `null` bleibt `null` und ist kein Stopp.
+    - „Schiff ohne GUID → Stopp“ ist scharf. Der Plan bleibt unverändert.
+  - **Nebenbefund außerhalb von SD-B:** `hologramUrl` (str 102) ist neu in der API und wird nicht gelesen. Ob es die
+    Modell-URL ist und den Seiten-Scraper ablösen kann, ist nicht geprüft (A4, eigener Task).
 
 ### [ ] SD-C Hyūn: eine Datei, Id `hyun`
 
