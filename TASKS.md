@@ -670,7 +670,7 @@ ein Task pro Session. Entscheidungen als SD-Nummern; **SD15 ist für SD-B reserv
 - Hub-Pools per Override, keine Regel.
 - Die Session wartet nicht auf Sciirofs Bereinigung.
 
-### [ ] SD-A Schutz: lesender Abruf, Id-Leser, Pipeline-Termin (Plan freigegeben 11.12.2026 mit K1–K3, `docs/plans/SD-A-schutz.md`, Branch `feat/sd-a-schutz`)
+### [x] SD-A Schutz: lesender Abruf, Id-Leser, Pipeline-Termin (Plan freigegeben 11.12.2026 mit K1–K3, `docs/plans/SD-A-schutz.md`, Branch `feat/sd-a-schutz`; abgenommen 11.12.2026, `rsiId` offen nach K2)
 
 **Warum:** Der Id-Wechsel ist live. Bevor gebaut wird, muss klar sein, was der nächste automatische Lauf damit täte.
 
@@ -693,7 +693,7 @@ ein Task pro Session. Entscheidungen als SD-Nummern; **SD15 ist für SD-B reserv
 - [x] Aussage: **Schedule ausgesetzt** am 11.12.2026 bis SD-B (`95e8546`, wirksam mit dem Merge nach `main`)
 - [x] Dry-Run auf `feat/sd-a-schutz` (Martin klickt), Lauf [48810001222](https://github.com/MRiediger/sc-cargoplan-shipdata/actions/runs/48810001222), `pytest` `270 passed in 34.60s`
 - [ ] `rsiId` der API belegt – **offen (K2)**, blockiert nicht
-- [ ] Abnahme Martin, Merge `--no-ff` nach `main` (Martin pusht)
+- [x] Abnahme Martin (11.12.2026), Merge `--no-ff` nach `main` (Martin pusht)
 
 **SD-A Befund (11.12.2026):**
 1. **Anfragen:** Dispatch 1 API-Call, 1 Seiten-GET, 1 Modell-GET; lokal 1 Seiten-GET ohne Key; 0 Commits außer
