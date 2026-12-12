@@ -29,20 +29,52 @@ def head(doc: dict, file: str) -> list[str]:
     return out
 
 
+def fields(x: dict, what: str) -> list[str]:
+    """The field checks of one entry of positions[] or surface[] (same form, SD16)."""
+    out = []
+    if x.get('system') not in ps.SYSTEMS:
+        out.append(f"{what} {x.get('name')!r}: system {x.get('system')!r}")
+    for k in ('x', 'y', 'z'):
+        if not number(x.get(k)):
+            out.append(f"{what} {x.get('name')!r}: {k} {x.get(k)!r} is not a number")
+    if not isinstance(x.get('contractNames', []), list):
+        out.append(f"{what} {x.get('name')!r}: contractNames is not a list")
+    return out
+
+
+def surface_problems(pos: list[dict], surf: list[dict], names: dict[str, set[str]]) -> list[str]:
+    """surface[] (SD16): sorted, each parent a moon or planet of positions[] in its system, and K3 over both arrays. All
+    names that clash go into one problem: the hauling stop's reason keeps only the first five problems (ruling 3)."""
+    out: list[str] = []
+    bodies = {(x.get('system'), x.get('name')) for x in pos if x.get('type') in ('Moon', 'Planet')}
+    seen: set[tuple[str, str]] = set()
+    clashes: list[str] = []
+    for x in surf:
+        out += fields(x, 'surface')
+        key = (x.get('system'), x.get('name'))
+        if key in seen or x.get('name') in names.get(x.get('system'), set()):
+            clashes.append(f'{key[0]} {key[1]}')
+        seen.add(key)
+        if (x.get('system'), x.get('parent')) not in bodies:
+            out.append(f"surface {x.get('name')!r}: parent {x.get('parent')!r} is no moon or planet of positions[]")
+    if clashes:
+        out.append(f"surface: {len(clashes)} name{'' if len(clashes) == 1 else 's'} twice in a system or also a position "
+                   f"(K3): {', '.join(sorted(set(clashes)))}")
+    keys = [(x.get('system') or '', x.get('name') or '') for x in surf]
+    if keys != sorted(keys):
+        out.append(f'{POSITIONS_FILE}: surface not sorted by system, then name')
+    return out
+
+
 def problems(templates: dict, positions: dict) -> list[str]:
     out = head(templates, TEMPLATES_FILE) + head(positions, POSITIONS_FILE)
     if templates.get('dataVersion') != positions.get('dataVersion'):
         out.append(f"dataVersion differs: {templates.get('dataVersion')} / {positions.get('dataVersion')}")
     pos = positions.get('positions') or []
+    surf = positions.get('surface') or []                    # SD16; a file before SD-D has none
     names: dict[str, set[str]] = {}
     for x in pos:
-        if x.get('system') not in ps.SYSTEMS:
-            out.append(f"position {x.get('name')!r}: system {x.get('system')!r}")
-        for k in ('x', 'y', 'z'):
-            if not number(x.get(k)):
-                out.append(f"position {x.get('name')!r}: {k} {x.get(k)!r} is not a number")
-        if not isinstance(x.get('contractNames', []), list):
-            out.append(f"position {x.get('name')!r}: contractNames is not a list")
+        out += fields(x, 'position')
         seen = names.setdefault(x.get('system'), set())
         if x.get('name') in seen:
             out.append(f"position {x.get('name')!r} twice in {x.get('system')} (K3)")
@@ -50,6 +82,7 @@ def problems(templates: dict, positions: dict) -> list[str]:
     keys = [(x.get('system') or '', x.get('name') or '') for x in pos]
     if keys != sorted(keys):
         out.append(f'{POSITIONS_FILE}: not sorted by system, then name')
+    out += surface_problems(pos, surf, names)
     everywhere = set().union(*names.values()) if names else set()
     tpls = templates.get('templates') or []
     uuids = [x.get('uuid') for x in tpls]
