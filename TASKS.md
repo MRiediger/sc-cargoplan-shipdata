@@ -1024,6 +1024,31 @@ Prüfung am Download mit App v0.10.1, mit den Handtest-Erwartungen aus SD-D und 
 
 Danach App-Seite: Pin-Bump im nächsten App-Release.
 
+**Befund vor dem Dispatch (12.12.2026, nur gelesen; Plan freigegeben):**
+1. **Weg:** Dispatch ohne dry-run → `chain` (Draft, `ship-data.yml:116-121`, `workflow.py:161-204`) → **`gate`**
+   (Windows, appTag v0.5.1, lädt `contact-sheet-N.png` auf den Draft; die Dry-Runs hatten keinen Gate-Lauf) → `pr`
+   (`workflow.py:468-517`: Branch `data/2026.12`, `state/pending.json`) → Heartbeat „PR #N: 1 finding“. verify `--ci`
+   macht aus Exit 2 `path=pr` (`run.py:154-158`).
+2. **Nach dem Merge:** `push` mit `state/pending.json` (`ship-data.yml:26-28`) → `publish-merged` → `publish_stage`
+   (`workflow.py:209-258`). Er prüft den Manifest-SHA, löscht die Kontaktbögen, macht `--draft=false --latest
+   --target <Merge-SHA>` (der Tag entsteht erst hier), dann Hygiene nach `KEEP` und schließt überholte `data/*`-PRs.
+   Der Heartbeat entfernt `pending.json` im selben Commit.
+3. **Notes:** automatisch Kopfzeile + Hauling-Changelog (`hauling/diff.py:67-90`; Orte auf 20 Zeilen gekappt, in
+   `work/hauling.json` nur Zahlen). Hyūn, Id-Wechsel, 600i EE, „erst mit dem nächsten App-Release“ und Kompatibilität
+   fehlen. **Weg ohne Code:** Die Notes des Drafts vor dem Merge von Hand ergänzen; der Publish fasst sie nicht an.
+   Der PR-Text (`pr_body`) nennt kein Hauling. Die 28 Namen kommen aus einem lesenden Vergleich der `positions.json`
+   beider Releases nach dem Publish.
+4. `gh run list -L 3`: nichts läuft, letzter Lauf 48984409691 grün; keine offenen PRs, keine Drafts.
+5. **`KEEP = 2` hätte `ships-2026.11.2` gelöscht, das Release, das die App pinnt.** v0.10.1 lädt Holos aus dem
+   gepinnten Release: Spieler ohne Datenupdate hätten stille 404-Umrisse bekommen (App-D114), die App-CI wäre rot
+   gewesen. Martin nimmt das nicht hin → **`KEEP = 3`** (SD4-Addendum). Die Tests waren vorher rot: 3 von 21 in
+   `test_workflow_stages.py`, „2 old releases deleted (ships-2026.09, ships-2026.10)“. Danach `21 passed`; die ganze
+   Suite unter Windows-Python 3.15 in einer Wegwerf-Venv `317 passed, 22 skipped`. WSL fehlt auf dieser Maschine, den
+   vollen Pin-Lauf macht der Schritt „Tests“ des Dispatch. Kein Dry-Run, weil der den Publish nicht übt; Beleg ist der
+   echte Publish mit „0 old releases deleted“.
+   - **App-Folge:** Pin-Bump auf `ships-2026.12.1` als eigener Branch vor dem App-Release, **Frist: vor dem nächsten
+     Publish der Pipeline (frühestens 01.01.2027, 04:23 UTC)**, sonst fällt `ships-2026.11.2` doch.
+
 ---
 
 ## Lehren
@@ -1064,7 +1089,8 @@ Konsolidiert in T12.6b (19.11.2026). Jede Zeile: **was** – Anlass – Herkunft
 - **Ein Schiff > 3 Läufe `missingSince`** → Zeile hier, Entscheidung Martin: behalten oder aus dem Manifest nehmen. – **Anlass:** der vierte Lauf ohne das Schiff. – SD6
 - **Seite `cryon.rocks/ops/cargo` ändert sich** → Pipeline meldet PR „model URLs unavailable“, letzter Stand bleibt (A11). – **Anlass:** der PR kommt. – S12.0
 - **Sciirof zieht die Freigabe des Monatslaufs zurück** (erteilt 18.11.: „totally happy“) → Cron raus, Dispatch-only, Martin drückt den Knopf; Zielbild bleibt. – **Anlass:** seine Nachricht. – T12.6b R3
-- **Holo-Kill-Switch** (CIG oder Sciirof sagt Stopp): `holo: null` im nächsten Release, Assets der letzten zwei Releases löschen. – **Anlass:** die Ansage. – SD2
+- **Publish löscht nie das Release, das die App pinnt** (Pin aus `build/ship-data.json` des App-Repos lesen oder als Liste führen; Regel mit Test, einmal provoziert rot). Heute schützt nur `KEEP = 3` mit einem Abstand von einem Release. – **Anlass:** ein Pin-Bump verpasst die Frist (nächster Publish vor dem Bump) oder eine eigene SD-Session. – SD4-Addendum 12.12.2026
+- **Holo-Kill-Switch** (CIG oder Sciirof sagt Stopp): `holo: null` im nächsten Release, Assets der verbliebenen Releases löschen (seit SD4-Addendum drei). – **Anlass:** die Ansage. – SD2
 
 **Gate und Pins**
 - **Gate auf `CARGOPLAN_SHIP_DATA`** statt Tausch in `ships/`/`outlines/` des App-Checkouts (S12.0 E3, seit App-v0.6.0 möglich): `gate.swap`, `bin_problems` und ein Rebuild fallen weg, die Moduleinträge bleiben. – **Anlass:** der nächste Gate-Umbau, spätestens jeder `appTag` > v0.5.1 (SD3-Addendum T12.6b). – T12.2 „ändert sich an T12.5“

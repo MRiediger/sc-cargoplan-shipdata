@@ -14,7 +14,7 @@ from shipdata import fetch, github, manifest, release
 from shipdata.log import Reporter
 
 VERSION = re.compile(r'^ships-(?P<year>\d{4})\.(?P<month>\d{2})(?:\.(?P<n>\d+))?$')
-KEEP = 2                    # published data releases that stay (SD4)
+KEEP = 3                    # published data releases that stay (SD4, addendum 12.12.2026: the app's pin stays until its bump)
 CONTACT_SHEET = re.compile(r'^contact-sheet-\d+\.png$')     # the gate's pictures on a draft, removed before publishing
 CLASS_NAME = re.compile(r'^[A-Za-z0-9_]+$')
 ALIAS_BRANCH = 'data/hauling-aliases'      # hauling-pr's PR (H1, E1): extends the alias table, publishes nothing
@@ -209,7 +209,7 @@ def draft_stage(p, log: Reporter, folder: Path | None, target: str) -> int:
 def publish_stage(p, log: Reporter, tag: str | None, pending: Path | None, target: str) -> int:
     """Publish a draft (after a green gate, or after Martin's merge of the PR that names it): its assets against its
     manifest first - missing, unfinished or different assets stop here, before --draft=false, so releases/latest never
-    shows half a release. Then the contact sheets go, the draft is published as latest, releases beyond the last two
+    shows half a release. Then the contact sheets go, the draft is published as latest, releases beyond the last three
     are deleted (SD4) and the model cache keeps the published release's models (condition B)."""
     doc = json.loads(pending.read_text(encoding='utf-8')) if pending else None
     tag = doc['tag'] if doc else tag

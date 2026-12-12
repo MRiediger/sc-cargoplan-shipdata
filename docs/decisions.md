@@ -38,6 +38,20 @@ Architekturentscheidungen der Schiffsdaten-Pipeline mit ihren Abwägungen, numme
 - **Grenzen (GitHub-Doku „About releases“, geprüft 18.11.):** „Up to 1000 release assets may be associated with a single release“, „Each file … must be under 2 GiB“, keine Grenze für die Gesamtgröße. Größtes Holo ≈ 0,1 MB, Release ≈ 33 MB.
 - **Gegenargument:** Jedes Release lädt alle Holos neu hoch, auch unveränderte (≈ 30 MB im Monat), statt nur die geänderten. Zwei Releases sind ein kurzes Gedächtnis: eine App, die zwei Monate offline war, findet ihr Holo-Release nicht mehr und fällt auf die Baseline zurück (T12.4).
 - **Konsequenz:** Jedes Release ist in sich vollständig, deshalb braucht das Manifest kein `holo.baseUrl` (SD2). `diff --previous` lädt nur Manifest + `ships.zip` (`gh release download` als `run.py`-Schritt, T12.2). Schreiber und Leser des Layouts baut T12.1b.
+- **Addendum Release `ships-2026.12.1` (12.12.2026): drei Releases bleiben, nicht zwei.**
+  - **Kontext:** Der App-Pin (`build/ship-data.json` in `sc-cargoplan`) ist `ships-2026.11.2`. Die App v0.10.1 lädt
+    Holos aus dem aktiven Stand, also ohne Datenupdate aus dem gepinnten Release (App-D114). Mit zwei Releases hätte der
+    Publish von `ships-2026.12.1` dieses Release samt Tag gelöscht. Folgen: für jeden Spieler ohne Datenupdate stille
+    404-Umrisse, App-CI rot, weil sie den Pin bei jedem Lauf holt.
+  - **Entscheidung:** `KEEP = 3` (`workflow.py`). Das gepinnte Release bleibt bis zum Pin-Bump im App-Repo. Gelöscht
+    wird es erst von einem Publish danach, frühestens vom Monatslauf am 01.01.2027.
+  - **Gegenargument:** Das hilft nur, solange der Pin höchstens ein Release zurückliegt. Ein Publish vor dem Pin-Bump
+    (frühestens 01.01.2027, 04:23 UTC) löscht `ships-2026.11.2` trotzdem. Dazu kommen ≈ 33 MB mehr Speicher, und der
+    Holo-Kill-Switch muss drei Releases räumen statt zwei.
+  - **Konsequenz:** Der Pin-Bump im App-Repo hat eine Frist: vor dem nächsten Publish. Die strukturelle Regel „Publish
+    löscht nie das Release, das die App pinnt“ steht im Backlog. Tests: `test_hygiene_keeps_the_last_three_published_releases`,
+    `test_hygiene_deletes_nothing_with_three_releases` und der Publish-Test, alle drei vorher rot.
+  - Präzisierung in der Planphase, ratifiziert durch Freigabe.
 
 ## SD5 – Judge: Verschlechterung heißt Metrik, nicht Flag (ersetzt P9)
 

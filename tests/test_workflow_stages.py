@@ -49,16 +49,16 @@ def test_previous_without_a_data_release_is_an_error() -> None:
         workflow.pick_previous([rel('ships-2026.11', draft=True)])
 
 
-# ---------------------------------------------------------------- hygiene (SD4: the last two stay)
+# ---------------------------------------------------------------- hygiene (SD4: the last three stay, addendum 12.12.2026)
 
-def test_hygiene_keeps_the_last_two_published_releases() -> None:
-    releases = [rel('ships-2026.10'), rel('ships-2026.11'), rel('ships-2026.11.1'), rel('ships-2026.12', draft=True),
-                rel('holo-v3')]
-    assert workflow.to_delete(releases) == ['ships-2026.10']
+def test_hygiene_keeps_the_last_three_published_releases() -> None:
+    releases = [rel('ships-2026.09'), rel('ships-2026.10'), rel('ships-2026.11'), rel('ships-2026.11.1'),
+                rel('ships-2026.12', draft=True), rel('holo-v3')]
+    assert workflow.to_delete(releases) == ['ships-2026.09']
 
 
-def test_hygiene_deletes_nothing_with_two_releases() -> None:
-    assert workflow.to_delete([rel('ships-2026.11'), rel('ships-2026.11.1')]) == []
+def test_hygiene_deletes_nothing_with_three_releases() -> None:
+    assert workflow.to_delete([rel('ships-2026.10'), rel('ships-2026.11'), rel('ships-2026.11.1')]) == []
 
 
 def test_stale_drafts_are_every_data_draft() -> None:
@@ -244,7 +244,7 @@ def test_draft_refuses_a_version_that_is_published_already(gh: FakeGitHub, tmp_p
 # ---------------------------------------------------------------- publish
 
 def published_setup(gh: FakeGitHub, tmp: Path) -> stages.Paths:
-    for i, v in enumerate(('ships-2026.10', 'ships-2026.11')):
+    for i, v in enumerate(('ships-2026.09', 'ships-2026.10', 'ships-2026.11')):
         gh.add(v, release_folder(tmp / f'r{i}', v))
     draft = release_folder(tmp / 'draft', 'ships-2026.11.1', models='NEW')
     (draft / 'contact-sheet-1.png').write_bytes(b'png')
@@ -264,8 +264,8 @@ def test_publish_checks_the_draft_then_publishes_cleans_up_and_prunes(gh: FakeGi
     assert {'--draft=false', '--latest', '--target'} <= set(edit) and 'e' * 40 in edit
     assert gh.releases['ships-2026.11.1']['isDraft'] is False
     assert 'contact-sheet-1.png' not in gh.releases['ships-2026.11.1']['assets']
-    assert sorted(gh.releases) == ['ships-2026.11', 'ships-2026.11.1']                       # the last two stay
-    assert ('release', 'delete', 'ships-2026.10', '--cleanup-tag', '--yes') in gh.calls
+    assert sorted(gh.releases) == ['ships-2026.10', 'ships-2026.11', 'ships-2026.11.1']      # the last three stay
+    assert ('release', 'delete', 'ships-2026.09', '--cleanup-tag', '--yes') in gh.calls
     # condition B: older hashes of the published models go, other classes stay for a rollback
     assert sorted(q.name for q in p.models.iterdir()) == ['GONE-aaaaaaaaaaaa.glb', 'NEW_0-000000000000.glb', 'NEW_1-111111111111.glb']
 

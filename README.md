@@ -103,7 +103,7 @@ Catalogs, models, pictures and holograms are never committed to this repository.
 |---|---|---|
 | `chain` | ubuntu-24.04 | tests, `fetch` (the one API call), `previous`, `hauling` (may fail without stopping the job), `diff`, `build`, `verify --ci`, `draft` (the release as a draft, `manifest.json` uploaded last) |
 | `gate` | windows-latest | renders the last release and the draft with the same app (`sc-cargoplan` at `appTag`), hash-exact; contact sheets to the draft |
-| `publish` / `pr` | ubuntu-24.04 | after a green gate: publish the draft (the last two releases stay), or open the PR |
+| `publish` / `pr` | ubuntu-24.04 | after a green gate: publish the draft (the last three releases stay), or open the PR |
 | `hauling-pr` | ubuntu-24.04 | only when the hauling step failed: the alias PR or the issue *Hauling job failed* |
 | `publish-merged` | ubuntu-24.04 | on the merge of a data PR (push of `state/pending.json`): publishes exactly the draft the PR named |
 | `heartbeat` | ubuntu-24.04 | `state/last-run.json`, committed in every run |
@@ -130,7 +130,7 @@ lines, *checked / found / to do*, on the screen and in the job summary.
 
 Repository settings the run needs: secret `MOTHERLODE_API_KEY`; Settings > Actions > General > Workflow permissions >
 **Allow GitHub Actions to create and approve pull requests** (SD12); releases not immutable (the run deletes releases
-older than the last two).
+older than the last three).
 
 ### Local runs
 
