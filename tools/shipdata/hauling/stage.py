@@ -1,10 +1,11 @@
 """run.py hauling and run.py hauling-pr (H1, SD14), and what verify puts into the release (K2).
 
-  hauling     source -> templates -> positions -> check -> diff, five summaries (hauling-fetch ... hauling-diff); writes
+  hauling     source -> templates (+ pool overrides, SD17) -> positions -> check -> diff, five summaries (hauling-fetch ...
+              hauling-diff); writes
               work/hauling/ (the two files), work/hauling.json (status), work/hauling-changelog.md, and on a gap
               work/hauling-aliases-proposed.json. A gap is a pool name without a position, or a drop that empties the
-              pool of a stellar template (emptied_by_drops). A source error, an unknown title word, a gap or a failed
-              check ends with status `failed` and exit 0: the ship data go on (K2). A bug ends red - the workflow step has
+              pool of a stellar template (emptied_by_drops). A source error, an unknown title word, a gap, a bad
+              override row (templates.override) or a failed check ends with status `failed` and exit 0: the ship data go on (K2). A bug ends red - the workflow step has
               continue-on-error, and verify then carries the last files as for any failure.
   verify      release_files(): this run's files when the status is ok, else the last release's files unchanged when
               they match their manifest, else none (hauling: null)
@@ -23,6 +24,7 @@ from shipdata.hauling import check, diff, positions as ps, source, templates as 
 from shipdata.log import Reporter
 
 ALIASES = 'tools/hauling-aliases.json'
+OVERRIDES = 'tools/hauling-overrides.json'     # SD17
 STATUS, FOLDER, CHANGELOG, NOTES = 'hauling.json', 'hauling', 'hauling-changelog.md', 'hauling-notes.md'
 PROPOSED = 'hauling-aliases-proposed.json'
 ISSUE_TITLE = 'Hauling job failed'
@@ -104,7 +106,7 @@ def hauling_stage(p, log: Reporter, saved: Path | None, fetched_at: str | None =
     doc: dict = {'status': 'failed', 'kind': None, 'reason': None, 'changed': False, 'dataVersion': version,
                  'previous': tag, 'previousProblems': prev_problems, 'carriedFrom': tag if old_t is not None else None,
                  'source': None, 'counts': {}, 'excluded': {},
-                 'dropped': 0, 'gaps': [], 'hints': [], 'diff': None}
+                 'dropped': 0, 'gaps': [], 'hints': [], 'overrides': [], 'diff': None}
     try:
         src = source.fetch(saved)
         doc['source'] = {'repository': source.REPOSITORY, 'commit': src.commit, 'gameBuild': src.game_build,
@@ -123,12 +125,18 @@ def hauling_stage(p, log: Reporter, saved: Path | None, fetched_at: str | None =
             else:
                 kept.append(tpl)
         doc['excluded'] = dict(excluded.most_common())
-        by = Counter(f"{t['contractor']} {t['missionType']}" for t in kept)
-        log.say('hauling-templates', f'{len(src.contracts)} contracts against schema 1 (filter, both naming schemes, V8)',
-                f"{len(kept)} templates ({', '.join(f'{k} {v}' for k, v in sorted(by.items()))}); left out: "
-                + (', '.join(f'{k} {v}' for k, v in excluded.most_common()) or 'none'), 'none')
-
         aliases_doc = load(p.root / ALIASES)
+        ov = ts.override(kept, load(p.root / OVERRIDES)['overrides'], aliases_doc['aliases'])
+        kept, doc['overrides'] = ov.templates, ov.applied
+        by = Counter(f"{t['contractor']} {t['missionType']}" for t in kept)
+        log.say('hauling-templates', f'{len(src.contracts)} contracts against schema 1 (filter, both naming schemes, V8) '
+                f'and {OVERRIDES}',
+                f"{len(kept)} templates ({', '.join(f'{k} {v}' for k, v in sorted(by.items()))}); left out: "
+                + (', '.join(f'{k} {v}' for k, v in excluded.most_common()) or 'none')
+                + f"; {count(len(ov.applied), 'pool override')} applied",
+                '; '.join(ov.problems[:3] or ov.hints[:3]) or 'none')
+        if ov.problems:
+            raise Stop('verify', '; '.join(ov.problems[:5]) + ('...' if len(ov.problems) > 5 else ''))
         sm = ps.Starmap(src.starmap)
         res = ps.resolve(kept, sm, aliases_doc['aliases'])
         doc['dropped'] = sum(res.dropped.values())
@@ -142,7 +150,7 @@ def hauling_stage(p, log: Reporter, saved: Path | None, fetched_at: str | None =
                               + ('...' if len(gaps) > 8 else ''))
         pos, hints = ps.build(sm, res.used, aliases_doc['aliases'])
         surf = ps.surface(sm, pos)                              # SD16
-        doc['hints'] = res.hints + hints
+        doc['hints'] = ov.hints + res.hints + hints
         per = Counter(x['system'] for x in pos)
         per_surface = Counter(x['system'] for x in surf)
         log.num('hauling.surface', len(surf))
@@ -173,9 +181,10 @@ def hauling_stage(p, log: Reporter, saved: Path | None, fetched_at: str | None =
         d = diff.compare(old_t, templates_doc, old_p, positions_doc)
         legs_off = sum(1 for t in res.templates if not ts.legs_as_expected(t))
         p.w(CHANGELOG).write_text(diff.changelog(d, legs_off=legs_off, excluded=dict(excluded), dropped=doc['dropped'],
-                                                 carried=None), encoding='utf-8', newline='\n')
+                                                 carried=None, overrides=ov.applied), encoding='utf-8', newline='\n')
         doc.update(status='ok', changed=d['changed'], files=sec, counts={'templates': len(kept), 'positions': len(pos),
-                                                                         'surface': len(surf), 'legsOff': legs_off},
+                                                                         'surface': len(surf), 'legsOff': legs_off,
+                                                                         'overrides': len(ov.applied)},
                    diff={k: {x: (len(v) if isinstance(v, list) else v) for x, v in d[k].items()}
                          for k in ('templates', 'positions', 'surface')})
         dt_, dp = d['templates'], d['positions']

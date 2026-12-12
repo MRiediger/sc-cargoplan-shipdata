@@ -1,0 +1,30 @@
+{
+ "schemaVersion": 1,
+ "about": "Pool places the game offers that the source's pool lacks (SD17; tools/shipdata/hauling/templates.py override). One row per template: uuid (debugName for people), pickupPool and/or dropoffPool with the names to add, origin (where it was seen, required). Added before the alias table; never removes. A row for a side that is empty or that only drops would empty stops the hauling job (K2): [] is the hub or any place in the app (D121). A gone template or a name the pool has already is a hint: the row can go. No rule (A4): a third case of the same cause is the trigger to think about one.",
+ "overrides": [
+  {
+   "uuid": "b54e97d4-5111-435f-b774-d24bee90fb80",
+   "debugName": "HaulCargo_AToB_RefinedOre_Tin_Stanton4_SupplyGrade",
+   "pickupPool": [
+    "Port Tressler"
+   ],
+   "origin": "Scan Martin 10.12.2026, scans.log line 783 (2026-12-10T10:53:49Z, offer): Collect Tin from Port Tressler (Junior Direct Medium, 56,000 aUEC)"
+  },
+  {
+   "uuid": "c538a943-0e99-4e9b-af69-96845bfe522a",
+   "debugName": "HaulCargo_AToB_RefinedOre_Tungsten_Stanton4_SmallGrade",
+   "pickupPool": [
+    "Port Tressler"
+   ],
+   "origin": "Scan Martin 10.12.2026, scans.log line 1090 (2026-12-10T10:54:38Z, offer): Collect Tungsten from Port Tressler (Rookie Direct Extra Small, 50,250 aUEC)"
+  },
+  {
+   "uuid": "7548fb6f-1e1d-4fb5-99ee-81d3dda88d3a",
+   "debugName": "HaulCargo_Multi2ToSingle_Processed_AgriculturalSupplies_Stanton4_SmallGrade",
+   "pickupPool": [
+    "Calliope"
+   ],
+   "origin": "Scan Martin 10.12.2026, scans.log line 1470 (2026-12-10T10:55:29Z, offer): collect from Rayari Anvik and Rayari Kaltag Research Outpost, freight elevators on Calliope (Junior Small, 59,750 aUEC)"
+  }
+ ]
+}
