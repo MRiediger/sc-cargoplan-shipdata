@@ -861,7 +861,7 @@ Ursprünglicher Text: Folgt aus SD-B. In `ships-2026.12.1` bleibt `hyun.json`, `
 gewählt hat, fällt einmal auf die Hull A zurück: eine Zeile in den Notes des Data-Release (App-D137), keine Migration.
 Wiki und App-Notes gehören zum nächsten App-Release (H3), nicht hierher.
 
-### [ ] SD-D Positionen: Monde in `positions[]`, Outposts in `surface[]` (Branch `feat/sd-d-moon-positions`, SD16; Plan freigegeben 12.12.2026 mit P1–P4, Festlegungen 1–4 und zwei Ergänzungen, `docs/plans/SD-D-moon-positions.md`)
+### [x] SD-D Positionen: Monde in `positions[]`, Outposts in `surface[]` (Branch `feat/sd-d-moon-positions`, SD16; Plan freigegeben 12.12.2026 mit P1–P4, Festlegungen 1–4 und zwei Ergänzungen, `docs/plans/SD-D-moon-positions.md`)
 
 Ursprünglicher Text: Fehlende Orte im Starmap-Stand finden (Quelle oder Filter?). Fehlen sie in der Quelle, kommt ein
 Override mit Herkunft je Zeile. `positions.json` bleibt Schema 1, additiv. Datentest „jeder Pickup-/Dropoff-Ort aller
@@ -942,9 +942,10 @@ Templates hat eine Position“. Hinweis aus SD-A: Der Hauling-Commit `997c6a2e22
     Dateien gleich.
   - release --dry-run: 107 Assets, 32 840 890 B.
   - Artefakt `reports-chain` außerhalb des Repos gelesen.
-- [ ] SD16 und CLAUDE.md (hier), Format-Addendum und TASKS-Zeile (App-Repo, P1)
-- [ ] Handtest-Erwartung wie oben; die Prüfung am Download mit v0.10.1 im Release-Schritt
-- [ ] Abnahme Martin, Merge `--no-ff` nach `main`
+- [x] SD16 und CLAUDE.md (hier), Format-Addendum und TASKS-Zeile (App-Repo, P1; Branch `docs/sd-d-surface`, Merge
+  `d6af2ca` nach App-`main`)
+- [x] Handtest-Erwartung wie oben festgehalten; die Prüfung am Download mit v0.10.1 steht im Release-Schritt
+- [x] Abnahme Martin (12.12.2026), Merge `--no-ff` nach `main`
 
 ### [ ] SD-E Hub-Pools: Port Tressler in Tin 56.000 und Tungsten 50.250 (Branch `feat/sd-e-hub-pools`)
 
