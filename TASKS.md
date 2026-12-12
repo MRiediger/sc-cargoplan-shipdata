@@ -928,7 +928,20 @@ Templates hat eine Position“. Hinweis aus SD-A: Der Hauling-Commit `997c6a2e22
   (lokal)
 - [x] `surface[]`: 306 Outposts (Stanton 265, Pyro 41), Parent Mond oder Planet, 0 Kollisionen (lokal)
 - [x] Jeder Pool-Ort aller 587 Templates in `positions[]` (lokal: 100 Orte, 0 ohne Position)
-- [ ] Dry-Run grün bis auf den bekannten Stopp 600i EE, Link zum Lauf (Martin pusht und klickt)
+- [x] Dry-Run grün bis auf den bekannten Stopp 600i EE: Lauf
+  [48961558620](https://github.com/MRiediger/sc-cargoplan-shipdata/actions/runs/48961558620) (`8d1f686`), `chain`
+  2 min 49 s.
+  - Tests `324 passed in 60.70s`, mit pwsh (vorher 304, +20).
+  - Hauling: Quelle `997c6a2`, gegen `ships-2026.12`, Status ok, `changed`.
+    - `positions` 167: new 10, same 116, moved 28, gone/renamed 0. Die 14 Parent-Einträge stecken in
+      157 − 116 − 28 = 13 plus 1 verschobenen.
+    - `surface` 306 new (Stanton 265, Pyro 41); 0 Lücken, 0 Hints, 0 Probleme.
+    - `positions.json` 125 540 B: +123 B gegenüber der lokalen Messung, nur die Kopfzeilen `dataVersion` und
+      `source`.
+  - verify: `1 stops` = `judge orig-600i-executive-edition` (SD5 Fall 4, bekannt), `merged hy_n into hyun`, 108/111
+    Dateien gleich.
+  - release --dry-run: 107 Assets, 32 840 890 B.
+  - Artefakt `reports-chain` außerhalb des Repos gelesen.
 - [ ] SD16 und CLAUDE.md (hier), Format-Addendum und TASKS-Zeile (App-Repo, P1)
 - [ ] Handtest-Erwartung wie oben; die Prüfung am Download mit v0.10.1 im Release-Schritt
 - [ ] Abnahme Martin, Merge `--no-ff` nach `main`
