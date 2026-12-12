@@ -995,7 +995,14 @@ für eine dritte Zeile, Entscheidung Martin anhand von `scans.log`.
 - [x] `tools/hauling-overrides.json` mit 3 Zeilen, Herkunft je Zeile
 - [x] Golden: genau diese 3 Templates geändert, nur Pickup um den Namen; alle übrigen Pools und `positions.json`
   bitgleich (lokal)
-- [ ] Dry-Run grün bis auf den bekannten Stopp 600i EE, Link zum Lauf
+- [x] Dry-Run grün bis auf den bekannten Stopp 600i EE, Link zum Lauf: [48984409691](https://github.com/MRiediger/sc-cargoplan-shipdata/actions/runs/48984409691)
+  auf `0a70ddb` (12.12.2026), Quelle `997c6a2`. pytest `339 passed`. `hauling-templates`: 587, „3 pool overrides
+  applied“, 0 Hinweise. `hauling-positions`: 104 Orte aus Pools (SD-D-Lauf 102: Port Tressler und Calliope jetzt
+  genannt), 167 Positionen, 306 Oberflächenorte, 0 Lücken. `hauling-verify` 0 Probleme. `hauling-diff` gegen
+  `ships-2026.12`: Templates 0 neu/weg/Reward, `otherwiseChanged` 3, gleich 584; Orte und Oberfläche wie im SD-D-Lauf
+  48961558620 (10 neu, 28 verschoben; 306 neu). `positions.json` 125540 Bytes wie im SD-D-Lauf, der SHA unterscheidet
+  sich nur durch `source.fetchedAt`. `hauling-templates.json` 570973 → 571031 Bytes. Einziger Stopp: 600i EE
+  (`judge orig-600i-executive-edition`); release --dry-run 107 Assets, nichts hochgeladen.
 - [x] SD17, CLAUDE.md, TASKS.md (Backlog Höhlen-Templates)
 - [x] Handtest-Erwartung festgehalten; die Prüfung am Download mit v0.10.1 im Release-Schritt
 - [ ] Abnahme Martin, Merge `--no-ff` nach `main`
