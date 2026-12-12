@@ -947,7 +947,7 @@ Templates hat eine Position“. Hinweis aus SD-A: Der Hauling-Commit `997c6a2e22
 - [x] Handtest-Erwartung wie oben festgehalten; die Prüfung am Download mit v0.10.1 steht im Release-Schritt
 - [x] Abnahme Martin (12.12.2026), Merge `--no-ff` nach `main`
 
-### [ ] SD-E Hub-Pools: Port Tressler in Tin 56.000 und Tungsten 50.250, Calliope in Agri 59.750 (Branch `feat/sd-e-hub-pools`, SD17; Plan freigegeben 12.12.2026, `docs/plans/SD-E-hub-pools.md`)
+### [x] SD-E Hub-Pools: Port Tressler in Tin 56.000 und Tungsten 50.250, Calliope in Agri 59.750 (Branch `feat/sd-e-hub-pools`, SD17; Plan freigegeben 12.12.2026, `docs/plans/SD-E-hub-pools.md`)
 
 Ursprünglicher Text: Daten-Override mit Herkunft (Scan Martin 09.12.2026), keine allgemeine Regel.
 `hauling-templates.json` bleibt Schema 1. Golden: alle anderen Pools bitgleich. Dazu aus SD-D: Calliope als Kandidat
@@ -1005,7 +1005,7 @@ für eine dritte Zeile, Entscheidung Martin anhand von `scans.log`.
   (`judge orig-600i-executive-edition`); release --dry-run 107 Assets, nichts hochgeladen.
 - [x] SD17, CLAUDE.md, TASKS.md (Backlog Höhlen-Templates)
 - [x] Handtest-Erwartung festgehalten; die Prüfung am Download mit v0.10.1 im Release-Schritt
-- [ ] Abnahme Martin, Merge `--no-ff` nach `main`
+- [x] Abnahme Martin 12.12.2026, Merge `--no-ff` nach `main`
 
 ### [ ] Release `ships-2026.12.1`
 
