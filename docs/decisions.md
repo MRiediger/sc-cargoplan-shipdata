@@ -190,3 +190,54 @@ Architekturentscheidungen der Schiffsdaten-Pipeline mit ihren Abwägungen, numme
     - die Datei des alten Namens bleibt als Alias (`follows: N`, Daten des neuen Schiffs, damit alte Ids in
       settings.json weiter laden);
     - sie wird entfernt wie `hy_n`.
+
+## SD16 – Monde in `positions[]`, Outposts in `surface[]` (SD-D)
+
+- **Kontext:** App v0.10.1, Gate B23: Die Collect-Zeilen der Karten nennen keinen Mond („Collect Waste from Rayari
+  McGrath Research Outpost.“), und `positions.json` kannte Rayari, Shubin und Calliope nicht. Befund SD-D (12.12.2026,
+  Starmap `3cc8072` und `997c6a2`): Die Orte stehen in der Quelle. Es fehlte der **Filter**, denn `positions.build`
+  nahm nur Stationen, Planeten, den Stern und die Orte, die ein Pool nennt. Kein Pool nennt Calliope oder die
+  Rayari-Outposts, der Pool sagt „Clio“. Die App v0.10.1 prüft Pools **exakt per Name** (`TemplateMatch.InPools`) und
+  liest nur das Root-Array `positions` (`HaulingFiles.ReadPositions`), Unbekanntes überspringt sie. Ein Outpost in
+  `positions[]` hätte „Rayari Cantwell Research Outpost on Clio“ per `Cleaned` auf den Outpost aufgelöst statt per
+  `Body` auf Clio, außerhalb des Pools `['Clio']`. Heutige Treffer wären gebrochen (B23b).
+- **Optionen:**
+  - Outposts in `positions[]`: Regression in v0.10.1 bis zum nächsten App-Release.
+  - Nur Monde jetzt, Outposts später zusammen mit dem App-Fix.
+  - Monde in `positions[]` und Outposts in einem neuen Root-Array, das v0.10.1 nicht liest.
+  - Umfang: eine Regel über alle Outposts oder eine Override-Liste nur für Rayari/Shubin.
+- **Entscheidung (Martin, 12.12.2026):**
+  - **Alle 18 Monde in `positions[]`**, `parent` = Planet.
+  - **Alle sichtbaren Outposts** der drei Systeme mit eindeutiger uuid, die keine Position sind, kommen ins neue
+    Root-Array **`surface[]`**. Die Form ist die von `positions[]`, `contractNames` leer, `parent` = Mond oder Planet
+    (`positions.surface`). `schemaVersion` bleibt 1.
+  - Die Formatregel „`parent` = Name, wenn er in der Datei steht“ gilt einheitlich, ohne Sonderregel. Bestehende
+    Positionen auf einem Mond bekommen ihn als Parent (14 bei `997c6a2`). Der Planet bleibt bei allen derselbe: der
+    nächste Planet ist gleich dem Planeten über die Parent-Kette.
+  - **`check`:**
+    - `surface[]` ist sortiert.
+    - Jeder Parent ist ein Mond oder Planet aus `positions[]`.
+    - K3 gilt über beide Arrays je System. Alle kollidierenden Namen stehen in **einem** Problem, weil der Grund des
+      Stopps nur die ersten fünf Probleme trägt.
+    - Pools prüfen weiter nur gegen `positions[]`.
+  - **Eine Kollision ist der Hauling-Stopp (K2, `stage.py`), kein Release-Stopp:** Status `failed`, Exit 0, die
+    Hauling-Dateien des Vorgängers werden getragen, die Schiffsseite bleibt unberührt, `hauling-pr` meldet es als
+    Issue.
+  - Der Diff hat einen eigenen Block `surface` (neu, weg, umbenannt, verschoben). Eine Änderung nur in `surface[]`
+    zählt als `changed` (SD14). Das Changelog bekommt die Zeile „Surface places“.
+- **Gegenargument:**
+  - Zwei Arrays für eine Sache: Die nächste App muss beide zusammenführen und einen Ort aus `surface[]` über seinen
+    Parent gegen den Pool prüfen. Bis dahin bleiben die Karten ohne Mond auch mit den neuen Daten none.
+  - `positions.json` wächst von 42 auf 125 KB und wird vor dem ersten Frame gelesen (App-T13.10 misst den Start).
+  - Die Regel nimmt 306 Outposts auf, darunter viele, die kein Vertrag nennt. Dafür braucht der nächste fehlende
+    Outpost keinen Eintrag.
+- **Konsequenz:**
+  - Code: `positions.TYPES` + `Moon`, `positions.surface`, `check.surface_problems`, `diff.places_diff` und
+    `surface_line`, `stage` schreibt `surface` und nennt die Zahl.
+  - Format-Addendum SD-D in `sc-cargoplan/docs/hauling-data-format.md`. Im App-Repo eine Zeile unter „Als Nächstes“:
+    `surface[]` einlesen, `InPools` über den Parent prüfen.
+  - Lokal gemessen auf `997c6a2` gegen `ships-2026.12`:
+    - `positions[]` 157 → 167 (+10 Monde): 116 gleich, 28 verschoben, 14 nur Parent None → Mond (davon 1 auch
+      verschoben), 0 weg oder umbenannt.
+    - `surface[]` 306 (Stanton 265, Pyro 41).
+    - 0 Probleme, 125 417 B.

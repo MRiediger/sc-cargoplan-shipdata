@@ -49,6 +49,41 @@ def test_without_a_previous_everything_is_new() -> None:
     assert (d['templates']['new'], d['positions']['new'], d['changed']) == (['a'], ['A'], True)
 
 
+def pos(positions: list[dict], surface: list[dict] | None = None) -> dict:
+    d = doc('positions', positions)
+    if surface is not None:
+        d['surface'] = surface
+    return d
+
+
+def test_surface_places_new_gone_renamed_moved_by_uuid() -> None:
+    """P4 (SD-D): surface[] has its own block, as positions[] has."""
+    old = pos([p('1', 'A')], [p('o1', 'Out A'), p('o2', 'Out B'), p('o3', 'Out C', 0.0)])
+    new = pos([p('1', 'A')], [p('o2', 'Out B2'), p('o3', 'Out C', 2000.0), p('o4', 'Out D')])
+    d = diff.compare(doc('templates', []), doc('templates', []), old, new)
+    assert d['surface'] == {'new': ['Out D'], 'gone': ['Out A'], 'renamed': [{'uuid': 'o2', 'old': 'Out B', 'new': 'Out B2'}],
+                            'moved': [{'name': 'Out C', 'metres': 2000.0}], 'same': 0}
+    assert d['positions']['same'] == 1
+
+
+def test_a_change_in_surface_alone_is_a_change() -> None:
+    """SD14: a hauling diff alone releases - surface[] counts."""
+    d = diff.compare(doc('templates', []), doc('templates', []), pos([p('1', 'A')], [p('o1', 'Out A')]),
+                     pos([p('1', 'A')], [p('o1', 'Out A', 5.0)]))
+    assert d['changed'] is True
+    same = diff.compare(doc('templates', []), doc('templates', []), pos([p('1', 'A')], [p('o1', 'Out A')]),
+                        pos([p('1', 'A')], [p('o1', 'Out A')]))
+    assert same['changed'] is False
+
+
+def test_a_previous_file_without_surface_makes_every_surface_place_new() -> None:
+    d = diff.compare(doc('templates', []), doc('templates', []), pos([p('1', 'A')]),
+                     pos([p('1', 'A')], [p('o1', 'Out A'), p('o2', 'Out B')]))
+    assert (d['surface']['new'], d['positions']['same'], d['changed']) == (['Out A', 'Out B'], 1, True)
+    text = diff.changelog(d, legs_off=0, excluded={}, dropped=0, carried=None)
+    assert '**Surface places:** 2 new, 0 gone, 0 renamed, 0 moved (> 1 km), 0 unchanged.' in text
+
+
 def test_the_changelog_names_the_numbers_and_the_reward_changes() -> None:
     d = diff.compare(doc('templates', [t('b', 200)]), doc('templates', [t('b', 250), t('d')]), doc('positions', []),
                      doc('positions', [p('6', 'F')]))

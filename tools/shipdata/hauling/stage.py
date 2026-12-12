@@ -140,11 +140,15 @@ def hauling_stage(p, log: Reporter, saved: Path | None, fetched_at: str | None =
             raise Stop('gap', f"{count(len(res.gaps), 'pool name')} without a position, {count(len(emptied), 'drop')} "
                               f"that empty a stellar pool: {', '.join(g.name for g in gaps[:8])}"
                               + ('...' if len(gaps) > 8 else ''))
-        pos, hints = ps.build(ps.Starmap(src.starmap), res.used, aliases_doc['aliases'])
+        pos, hints = ps.build(sm, res.used, aliases_doc['aliases'])
+        surf = ps.surface(sm, pos)                              # SD16
         doc['hints'] = res.hints + hints
         per = Counter(x['system'] for x in pos)
+        per_surface = Counter(x['system'] for x in surf)
+        log.num('hauling.surface', len(surf))
         log.say('hauling-positions', f"pool names against the starmap and {ALIASES} ({len(aliases_doc['aliases'])} entries)",
                 f"{len(res.used)} places named by pools; {len(pos)} positions ({', '.join(f'{k} {v}' for k, v in sorted(per.items()))}); "
+                f"{count(len(surf), 'surface place')} ({', '.join(f'{k} {v}' for k, v in sorted(per_surface.items())) or 'none'}); "
                 f"{doc['dropped']} pool names dropped (V6); {len(doc['hints'])} hints", 'none' if not doc['hints'] else
                 '; '.join(doc['hints'][:5]))
 
@@ -153,7 +157,7 @@ def hauling_stage(p, log: Reporter, saved: Path | None, fetched_at: str | None =
         positions_doc = {'schemaVersion': check.SCHEMA_VERSION, 'dataVersion': version,
                          'source': {'repository': source.REPOSITORY, 'file': source.STARMAP, 'commit': src.commit,
                                     'fetchedAt': fetched_at},
-                         'positions': pos}
+                         'positions': pos, 'surface': surf}
         problems = check.problems(templates_doc, positions_doc)
         if problems:
             raise Stop('verify', '; '.join(problems[:5]) + ('...' if len(problems) > 5 else ''))
@@ -171,13 +175,15 @@ def hauling_stage(p, log: Reporter, saved: Path | None, fetched_at: str | None =
         p.w(CHANGELOG).write_text(diff.changelog(d, legs_off=legs_off, excluded=dict(excluded), dropped=doc['dropped'],
                                                  carried=None), encoding='utf-8', newline='\n')
         doc.update(status='ok', changed=d['changed'], files=sec, counts={'templates': len(kept), 'positions': len(pos),
-                                                                         'legsOff': legs_off},
-                   diff={k: {x: (len(v) if isinstance(v, list) else v) for x, v in d[k].items()} for k in ('templates', 'positions')})
+                                                                         'surface': len(surf), 'legsOff': legs_off},
+                   diff={k: {x: (len(v) if isinstance(v, list) else v) for x, v in d[k].items()}
+                         for k in ('templates', 'positions', 'surface')})
         dt_, dp = d['templates'], d['positions']
         log.say('hauling-diff', f"against {tag}" + (' (no hauling data there)' if old_t is None else '')
                 + (f"; its files were not used: {'; '.join(prev_problems[:3])}" if prev_problems else ''),
                 f"templates {len(dt_['new'])} new, {len(dt_['gone'])} gone, {len(dt_['reward'])} reward changed; places "
                 f"{len(dp['new'])} new, {len(dp['gone'])} gone, {len(dp['renamed'])} renamed, {len(dp['moved'])} moved; "
+                f"surface {len(d['surface']['new'])} new, {len(d['surface']['gone'])} gone, {len(d['surface']['moved'])} moved; "
                 f"{legs_off} templates off the leg count (K2)",
                 'none: changed - a release even if no ship changed (SD14)' if d['changed'] else 'none: content unchanged')
     except source.SourceError as e:

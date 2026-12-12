@@ -123,6 +123,69 @@ def test_a_proposal_keeps_the_table_and_adds_each_gap() -> None:
     assert list(out) == sorted(out)
 
 
+# ---------------------------------------------------------------- SD-D (SD16): moons in positions, outposts in surface
+
+MICROTECH = entity('microTech', type_='Planet')
+CLIO = entity('Clio', type_='Moon', parent='id-microTech')
+CALLIOPE = entity('Calliope', type_='Moon', parent='id-microTech')
+CANTWELL = entity('Rayari Cantwell Research Outpost', type_='Outpost', parent='id-Clio')
+ANVIK = entity('Rayari Anvik Research Outpost', type_='Outpost', parent='id-Calliope')
+S4DC05 = entity('Covalex Distribution Centre S4DC05', type_='Outpost', parent='id-microTech')
+DELTANA = entity('Rayari Deltana Research Outpost', 'pyro', 'Outpost', parent='id-Pyro IV')
+PYRO_IV = entity('Pyro IV', 'pyro', 'Planet')
+SURFACE_MAP = (MICROTECH, CLIO, CALLIOPE, CANTWELL, ANVIK, S4DC05, PYRO_IV, DELTANA, EVERUS,
+               entity('Hidden Outpost', type_='Outpost', parent='id-Clio', hidden=True),
+               entity('Shared A', type_='Outpost', uuid='same', parent='id-Clio'),
+               entity('Shared B', type_='Outpost', uuid='same', parent='id-Clio'))
+
+
+def test_every_moon_is_a_position_with_its_planet_as_parent() -> None:
+    """The cards name a moon ('… on Calliope'); no pool names Calliope, so before SD-D only the planets came in."""
+    got, _ = ps.build(ps.Starmap(starmap(*SURFACE_MAP)), set(), {})
+    by = {x['name']: x for x in got}
+    assert (by['Clio']['type'], by['Clio']['parent']) == ('Moon', 'microTech')
+    assert (by['Calliope']['type'], by['Calliope']['parent']) == ('Moon', 'microTech')
+
+
+def test_outposts_outside_the_pools_go_to_surface_with_their_moon_or_planet() -> None:
+    sm = ps.Starmap(starmap(*SURFACE_MAP))
+    pos, _ = ps.build(sm, {'id-Covalex Distribution Centre S4DC05'}, {})
+    got = ps.surface(sm, pos)
+    assert [(x['system'], x['name'], x['parent']) for x in got] == [
+        ('pyro', 'Rayari Deltana Research Outpost', 'Pyro IV'),
+        ('stanton', 'Rayari Anvik Research Outpost', 'Calliope'),
+        ('stanton', 'Rayari Cantwell Research Outpost', 'Clio')]
+    assert got[2] == {'uuid': 'id-Rayari Cantwell Research Outpost', 'name': 'Rayari Cantwell Research Outpost',
+                      'system': 'stanton', 'type': 'Outpost', 'parent': 'Clio', 'x': 0.0, 'y': 0.0, 'z': 0.0,
+                      'contractNames': []}
+
+
+def test_a_pool_outpost_stays_in_positions_only_and_hidden_or_shared_ones_stay_out() -> None:
+    sm = ps.Starmap(starmap(*SURFACE_MAP))
+    pos, _ = ps.build(sm, {'id-Covalex Distribution Centre S4DC05'}, {})
+    names = [x['name'] for x in ps.surface(sm, pos)]
+    assert 'Covalex Distribution Centre S4DC05' in [x['name'] for x in pos]
+    assert 'Covalex Distribution Centre S4DC05' not in names
+    assert not {'Hidden Outpost', 'Shared A', 'Shared B'} & set(names)
+
+
+def test_surface_leaves_positions_as_they_were_apart_from_the_moons_and_their_children_parent() -> None:
+    """Golden (P3, Martin 12 Dec 2026): outposts never leak into positions[]; new are only the moons, and an existing
+    position on a moon gets the moon as parent (None before: the parent was not in the file). Nothing else changes."""
+    array = entity('Comm Array ST4-31', type_='Manmade', parent='id-Calliope')
+    with_moons = (*SURFACE_MAP, array)
+    without = [e for e in with_moons if e['type'] not in ('Moon', 'Outpost') or e['name'] == S4DC05['name']]
+    before, _ = ps.build(ps.Starmap(starmap(*without)), {'id-Covalex Distribution Centre S4DC05'}, {})
+    after, _ = ps.build(ps.Starmap(starmap(*with_moons)), {'id-Covalex Distribution Centre S4DC05'}, {})
+    assert [x['name'] for x in after if x['type'] == 'Moon'] == ['Calliope', 'Clio']
+    old = {x['uuid']: x for x in before}
+    kept = [x for x in after if x['type'] != 'Moon']
+    assert [x['uuid'] for x in kept] == list(old)
+    changed = {x['name']: (old[x['uuid']]['parent'], x['parent']) for x in kept if x != old[x['uuid']]}
+    assert changed == {'Comm Array ST4-31': (None, 'Calliope')}
+    assert all(dict(x, parent=None) == dict(old[x['uuid']], parent=None) for x in kept)
+
+
 def test_entries_that_share_a_uuid_are_neither_resolved_nor_written() -> None:
     """The 4.10.3 starmap gives 12 uuids to 617 entries (asteroids, points of interest, 'unknown'): such an entry has no
     identity of its own, and one position per uuid (K1) would pull in all of them."""

@@ -73,6 +73,78 @@ def test_each_rule_is_red_once(name: str, fn, expected: str) -> None:
     assert any(expected in x for x in got), (name, got)
 
 
+# ---------------------------------------------------------------- SD-D (SD16): surface[]
+
+def with_surface() -> tuple[dict, dict]:
+    """good() with a moon in positions[] and two outposts in surface[] (one on the moon, one on the planet)."""
+    t, p = good()
+    p['positions'] += [
+        {'uuid': 's2', 'name': 'Clio', 'system': 'stanton', 'type': 'Moon', 'parent': 'microTech', 'x': 0, 'y': 0, 'z': 0,
+         'contractNames': []},
+        {'uuid': 's3', 'name': 'microTech', 'system': 'stanton', 'type': 'Planet', 'parent': None, 'x': 0, 'y': 0, 'z': 0,
+         'contractNames': []}]
+    p['positions'].sort(key=lambda x: (x['system'], x['name']))
+    p['surface'] = [
+        {'uuid': 'o1', 'name': 'Rayari Cantwell Research Outpost', 'system': 'stanton', 'type': 'Outpost', 'parent': 'Clio',
+         'x': 0, 'y': 0, 'z': 0, 'contractNames': []},
+        {'uuid': 'o2', 'name': 'Shubin Mining Facility SM0-10', 'system': 'stanton', 'type': 'Outpost', 'parent': 'microTech',
+         'x': 0, 'y': 0, 'z': 0, 'contractNames': []}]
+    return t, p
+
+
+def surface_broken(fn) -> list[str]:
+    t, p = with_surface()
+    fn(t, p)
+    return check.problems(t, p)
+
+
+def test_good_files_with_surface_pass_and_a_file_without_surface_too() -> None:
+    assert check.problems(*with_surface()) == []
+    assert check.problems(*good()) == []                       # releases before SD-D: no surface[]
+
+
+@pytest.mark.parametrize('name, fn, expected', [
+    ('surface name is a position', lambda t, p: p['surface'][0].update(name='HUR-L1'),
+     'surface: 1 name twice in a system or also a position (K3): stanton HUR-L1'),
+    ('surface name twice', lambda t, p: p['surface'][1].update(name='Rayari Cantwell Research Outpost'),
+     'surface: 1 name twice in a system or also a position (K3): stanton Rayari Cantwell Research Outpost'),
+    ('surface unsorted', lambda t, p: p['surface'].reverse(), 'positions.json: surface not sorted by system, then name'),
+    ('surface parent unknown', lambda t, p: p['surface'][0].update(parent='Calliope'),
+     "surface 'Rayari Cantwell Research Outpost': parent 'Calliope' is no moon or planet of positions[]"),
+    ('surface parent a station', lambda t, p: p['surface'][0].update(parent='HUR-L1'),
+     "parent 'HUR-L1' is no moon or planet of positions[]"),
+    ('surface coordinate', lambda t, p: p['surface'][0].update(y=None), "y None is not a number"),
+    ('surface system', lambda t, p: p['surface'][0].update(system='hades'), "system 'hades'"),
+    ('pool name only in surface', lambda t, p: t['templates'][0]['pickupPool'].append('Rayari Cantwell Research Outpost'),
+     "'Rayari Cantwell Research Outpost' has no position in stanton"),
+])
+def test_each_surface_rule_is_red_once(name: str, fn, expected: str) -> None:
+    got = surface_broken(fn)
+    assert any(expected in x for x in got), (name, got)
+
+
+def test_a_collision_list_names_every_name_in_one_problem() -> None:
+    """Stop with a list (ruling 3): the reason of the hauling stop keeps only the first five problems, so all names go
+    into one line."""
+    t, p = with_surface()
+    p['surface'][0]['name'], p['surface'][1]['name'] = 'Checkmate', 'HUR-L1'
+    p['surface'][0]['system'] = 'pyro'
+    p['surface'].sort(key=lambda x: (x['system'], x['name']))
+    got = [x for x in check.problems(t, p) if x.startswith('surface:')]
+    assert got == ['surface: 2 names twice in a system or also a position (K3): pyro Checkmate, stanton HUR-L1']
+
+
+def test_every_pool_place_of_every_template_has_a_position_in_positions() -> None:
+    """P2: the loader check behind 'every pickup and dropoff place has a position' - green before SD-D, kept as a test."""
+    t, p = with_surface()
+    names = {(x['system'], x['name']) for x in p['positions']}
+    everywhere = {n for _, n in names}
+    for x in t['templates']:
+        for n in x['pickupPool'] + x['dropoffPool']:
+            assert ((x['system'], n) in names) if x['system'] else (n in everywhere), n
+    assert check.problems(t, p) == []
+
+
 def test_a_template_without_a_system_finds_its_pool_names_in_any_system() -> None:
     t, p = good()
     t['templates'][1].update(system=None, pickupPool=['HUR-L1'])

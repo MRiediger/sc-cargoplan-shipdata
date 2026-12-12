@@ -167,6 +167,49 @@ def test_same_content_as_the_last_release_is_no_change(tmp_path: Path) -> None:
     assert stage.changed(p2) is False
 
 
+# ---------------------------------------------------------------- SD-D (SD16): moons and surface[]
+
+SURFACE_STARMAP = starmap(*STARMAP['entities'],
+                          entity('microTech', type_='Planet'),
+                          entity('Clio', type_='Moon', parent='id-microTech'),
+                          entity('Rayari McGrath Research Outpost', type_='Outpost', parent='id-Clio'))
+
+
+def said(p, step: str) -> dict:
+    return [x for x in workflow.said(p.out) if x['step'] == step][-1]
+
+
+def test_a_good_run_writes_moons_into_positions_and_outposts_into_surface(tmp_path: Path) -> None:
+    p, log = setup(tmp_path)
+    stage.hauling_stage(p, log, saved(tmp_path, sm=SURFACE_STARMAP))
+    assert status(p)['status'] == 'ok'
+    t = json.loads((p.w('hauling') / check.TEMPLATES_FILE).read_text(encoding='utf-8'))
+    pos = json.loads((p.w('hauling') / check.POSITIONS_FILE).read_text(encoding='utf-8'))
+    assert check.problems(t, pos) == []
+    assert ('Clio', 'microTech') in [(x['name'], x['parent']) for x in pos['positions']]
+    assert [(x['name'], x['parent']) for x in pos['surface']] == [('Rayari McGrath Research Outpost', 'Clio')]
+    names = {(x['system'], x['name']) for x in pos['positions']}       # every pool place in positions[], none in surface
+    assert all((x['system'], n) in names for x in t['templates'] for n in x['pickupPool'] + x['dropoffPool'])
+    assert '1 surface place' in said(p, 'hauling-positions')['found']
+    assert '**Surface places:** 1 new' in p.w('hauling-changelog.md').read_text(encoding='utf-8')
+
+
+def test_a_surface_name_that_is_also_a_position_is_a_hauling_stop_not_a_release_stop(tmp_path: Path) -> None:
+    """Ruling 3 with the approval's addition: the K2 stop - status failed, exit 0, the last files are carried, the ship
+    side is untouched; the reason lists the names."""
+    sm = starmap(*SURFACE_STARMAP['entities'], entity('Twin Base', type_='Manmade', uuid='tb1'),
+                 entity('Twin Base', type_='Outpost', uuid='tb2', parent='id-Clio'))
+    p, log = setup(tmp_path)
+    stage.hauling_stage(p, log, saved(tmp_path))
+    prev = with_hauling(tmp_path, p.w('hauling'))
+    p2, log2 = setup(tmp_path / 'b', previous=prev)
+    assert stage.hauling_stage(p2, log2, saved(tmp_path / 'b', sm=sm)) == 0
+    s = status(p2)
+    assert (s['status'], s['kind']) == ('failed', 'verify') and 'stanton Twin Base' in s['reason']
+    assert not (p2.w('hauling') / check.POSITIONS_FILE).exists()
+    assert stage.release_files(p2, p2.w('previous-release'))[1] == 'carried'
+
+
 def with_hauling(tmp: Path, files: Path, corrupt: bool = False) -> Path:
     """A last release that carries hauling files (section in its manifest)."""
     folder = release_folder(tmp / 'prev-h', 'ships-2026.11.1')

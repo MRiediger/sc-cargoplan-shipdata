@@ -12,13 +12,18 @@ Resolution of a pool name, in this order:
   anything else is a gap: the hauling job stops, and hauling-pr proposes the alias (E1).
 K1: a position carries the starmap name; the pools are rewritten to it; the contract forms of the alias table go into
 contractNames. One position per uuid. K3: a name is unique per system; the first in starmap order wins, a pool's entry
-wins over one that is only in the file by the filter."""
+wins over one that is only in the file by the filter.
+
+SD-D (SD16): the moons are positions too (the cards name them: '... on Calliope'); every other visible outpost goes into
+a root array surface[] of the same form, its parent a moon or planet. The app before SD-D reads only positions[] and
+checks pools by exact name, so an outpost there would turn a scan resolved on its body into one outside the pool."""
 import re
 from collections import Counter
 from dataclasses import dataclass, field
 
 SYSTEMS = ('stanton', 'pyro', 'nyx')
-TYPES = ('Manmade', 'Manmade_VisibleOnInteraction', 'Planet', 'Star')    # stations, planets, the star (map centre)
+TYPES = ('Manmade', 'Manmade_VisibleOnInteraction', 'Planet', 'Moon', 'Star')   # stations, planets, moons, the star
+SURFACE_TYPES = ('Outpost',)    # SD16: surface[], outside the pools
 MOVED_METRES = 1000.0           # SD14: a place counts as moved beyond 1 km (JSON rounding is far below 1 m)
 CANDIDATES = 5
 
@@ -139,6 +144,20 @@ def build(starmap: Starmap, used: set[str], aliases: dict[str, dict]) -> tuple[l
             'contractNames': sorted(forms.get(e['uuid'], []))}
            for e in keep.values()]
     return sorted(out, key=lambda x: (x['system'], x['name'])), hints
+
+
+def surface(starmap: Starmap, positions: list[dict]) -> list[dict]:
+    """surface[] (SD16): every visible outpost of the three systems that is no position, in the form of positions[] with
+    no contract names; parent by name among positions and surface. Not deduplicated: a name twice, or one that is also a
+    position, is a stop in check (ruling 3), never a silent choice."""
+    taken = {x['uuid'] for x in positions}
+    chosen = [e for e in starmap.entities
+              if e['type'] in SURFACE_TYPES and not e.get('hidden') and e['uuid'] not in taken]
+    names = {x['uuid']: x['name'] for x in positions} | {e['uuid']: e['name'] for e in chosen}
+    out = [{'uuid': e['uuid'], 'name': e['name'], 'system': e['system'], 'type': e['type'],
+            'parent': names.get(e.get('parent_uuid')), 'x': e['x'], 'y': e['y'], 'z': e['z'], 'contractNames': []}
+           for e in chosen]
+    return sorted(out, key=lambda x: (x['system'], x['name']))
 
 
 def propose(aliases: dict[str, dict], gaps: list[Gap]) -> dict[str, dict]:

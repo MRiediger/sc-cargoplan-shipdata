@@ -861,16 +861,102 @@ Ursprünglicher Text: Folgt aus SD-B. In `ships-2026.12.1` bleibt `hyun.json`, `
 gewählt hat, fällt einmal auf die Hull A zurück: eine Zeile in den Notes des Data-Release (App-D137), keine Migration.
 Wiki und App-Notes gehören zum nächsten App-Release (H3), nicht hierher.
 
-### [ ] SD-D Positionen: Rayari- und Shubin-Orte mit Mond (Branch `feat/sd-d-moon-positions`)
+### [x] SD-D Positionen: Monde in `positions[]`, Outposts in `surface[]` (Branch `feat/sd-d-moon-positions`, SD16; Plan freigegeben 12.12.2026 mit P1–P4, Festlegungen 1–4 und zwei Ergänzungen, `docs/plans/SD-D-moon-positions.md`)
 
-Fehlende Orte im Starmap-Stand finden (Quelle oder Filter?). Fehlen sie in der Quelle, kommt ein Override mit
-Herkunft je Zeile. `positions.json` bleibt Schema 1, additiv. Datentest „jeder Pickup-/Dropoff-Ort aller Templates hat
-eine Position“. Hinweis aus SD-A: Der Hauling-Commit `997c6a2e221c` verschiebt 28 Positionen.
+Ursprünglicher Text: Fehlende Orte im Starmap-Stand finden (Quelle oder Filter?). Fehlen sie in der Quelle, kommt ein
+Override mit Herkunft je Zeile. `positions.json` bleibt Schema 1, additiv. Datentest „jeder Pickup-/Dropoff-Ort aller
+Templates hat eine Position“. Hinweis aus SD-A: Der Hauling-Commit `997c6a2e221c` verschiebt 28 Positionen.
+
+**Präzisierung in der Planphase, ratifiziert durch Freigabe (12.12.2026):**
+1. **Filter, nicht Quelle.** Alle Orte stehen in der Starmap. Monde kommen nach `positions[]` (`parent` = Planet).
+   Alle übrigen sichtbaren Outposts mit eindeutiger uuid kommen ins neue Root-Array `surface[]`, gleiche Form,
+   `parent` = Mond oder Planet. `schemaVersion` bleibt 1.
+   - Grund: App v0.10.1 prüft Pools exakt per Name (`TemplateMatch.cs:173–174`) und liest nur `positions`
+     (`HaulingFiles.cs:177`).
+   - Ein Outpost in `positions[]` würde „… on Clio“ per `Cleaned` auf den Outpost auflösen, außerhalb des Pools
+     `['Clio']`. Das bräche B23b-Treffer.
+2. Eine Kollision in `surface[]` (doppelt oder auch eine Position, K3) ist der **Hauling-Stopp** (K2, `stage.py`):
+   `failed`, Exit 0, die Dateien des Vorgängers werden getragen, die Schiffsseite bleibt unberührt. Es ist **kein
+   Release-Stopp**. Alle Namen stehen in einem Problem.
+3. **P1:** Das Format-Addendum steht in `sc-cargoplan/docs/hauling-data-format.md`, weil es hier keine Formatdatei
+   gibt. Im App-Repo kommt nur eine Zeile unter „Als Nächstes“ dazu, nicht gebaut (A4).
+4. **P2:** Der Test „jeder Pool-Ort in `positions[]`“ war vorher grün (`check.problems` prüft es in jedem Lauf). Rot
+   zuerst kommen der Mond-Test und die `surface[]`-Tests.
+5. **P3, Golden (Martin, 12.12.2026, nach der Messung):** Die Formatregel „`parent` = Name, wenn er in der Datei
+   steht“ gilt einheitlich, ohne Sonderregel. An bestehenden Einträgen ändern sich nur Lage und `parent`.
+6. **P4:** Der Diff bekommt einen eigenen Block `surface`. Eine Änderung nur in `surface[]` zählt als `changed`.
+
+**Befund und Zahlen** (lokal, Scratch-venv, Quelle `997c6a2` per `gh api` + Tarball wie der Lauf, gegen
+`ships-2026.12`):
+- 587 Templates, 0 Lücken, 0 Probleme in `check`; 100 Pool-Orte, alle in `positions[]`.
+- `positions[]` 157 → **167**: +10 Monde (Aberdeen, Adir, Arial, Calliope, Cellin, Fairo, Fuego, Ignis, Vatra, Vuur).
+  Davon 116 unverändert, **28 verschoben** (= SD-A), **14 nur `parent` None → Mond** (davon 1 auch verschoben), 0 weg,
+  0 umbenannt.
+- `surface[]` **306** (Stanton 265, Pyro 41), Parent: Mond 189, Planet 117. Darunter Rayari Cantwell/McGrath → Clio,
+  Anvik/Kaltag → Calliope, Shubin SM0-10 → microTech, SMCa-6 → Calliope.
+- `positions.json` 42 561 → **125 417 B**.
+- Die 14 Einträge mit neuem Parent. Der Planet ist bei allen gleich (nächster Planet vorher = Parent-Kette jetzt), also
+  ändert sich `Planets.Of` der App nicht:
+
+  | Ort | Parent vorher | Parent jetzt | Planet |
+  |---|---|---|---|
+  | Ashland | – | Ignis | Pyro V |
+  | Seer's Canyon | – | Vatra | Pyro V |
+  | Comm Array ST1-13 | – | Arial | Hurston |
+  | Comm Array ST1-92 | – | Aberdeen | Hurston |
+  | Comm Array ST2-28 | – | Cellin | Crusader |
+  | Comm Array ST4-31 (auch verschoben) | – | Calliope | microTech |
+  | HDMS-Lathan | – | Arial | Hurston |
+  | Ruptura PAF-I, -II, -III | – | Aberdeen | Hurston |
+  | Security Post Kareah | – | Cellin | Crusader |
+  | Vivere PAF-I, -II, -III | – | Aberdeen | Hurston |
+
+- Tests: rot `17 failed, 68 passed` (die vier Hauling-Dateien, nur fehlender Code), dann grün. Komplett lokal
+  `302 passed, 22 skipped` (vorher 282/22).
+
+**Erwartung für den Handtest** (Release-Schritt, Prüfung am Download mit App v0.10.1):
+- Mit v0.10.1 ändern sich nur die none-Fälle, deren Scan den Mond nennt (Body-Schritt, z. B. „… on Calliope“ jetzt
+  auf Calliope).
+- Die **Rayari-/Shubin-Karten ohne Mond bleiben none**, bis die App `surface[]` liest und `InPools` über den Parent
+  prüft. Die Akzeptanz misst nur, was Daten allein leisten.
+- Ein Scan mit einer der 14 Stationen (HDMS-Lathan oder ein Comm Array) wird mit v0.10.1 weiter demselben
+  Planetary-Template zugeordnet. Das belegt, dass die Parent-Kette den Planeten nicht ändert.
+
+**Akzeptanz:**
+- [x] Tests zuerst rot (Mond-Test, `surface[]`, Kollision/K3, Diff `surface`), dann grün
+- [x] `positions[]`: +10 Monde mit Parent Planet, 116 unverändert, 28 verschoben, 14 nur Parent, 0 weg/umbenannt
+  (lokal)
+- [x] `surface[]`: 306 Outposts (Stanton 265, Pyro 41), Parent Mond oder Planet, 0 Kollisionen (lokal)
+- [x] Jeder Pool-Ort aller 587 Templates in `positions[]` (lokal: 100 Orte, 0 ohne Position)
+- [x] Dry-Run grün bis auf den bekannten Stopp 600i EE: Lauf
+  [48961558620](https://github.com/MRiediger/sc-cargoplan-shipdata/actions/runs/48961558620) (`8d1f686`), `chain`
+  2 min 49 s.
+  - Tests `324 passed in 60.70s`, mit pwsh (vorher 304, +20).
+  - Hauling: Quelle `997c6a2`, gegen `ships-2026.12`, Status ok, `changed`.
+    - `positions` 167: new 10, same 116, moved 28, gone/renamed 0. Die 14 Parent-Einträge stecken in
+      157 − 116 − 28 = 13 plus 1 verschobenen.
+    - `surface` 306 new (Stanton 265, Pyro 41); 0 Lücken, 0 Hints, 0 Probleme.
+    - `positions.json` 125 540 B: +123 B gegenüber der lokalen Messung, nur die Kopfzeilen `dataVersion` und
+      `source`.
+  - verify: `1 stops` = `judge orig-600i-executive-edition` (SD5 Fall 4, bekannt), `merged hy_n into hyun`, 108/111
+    Dateien gleich.
+  - release --dry-run: 107 Assets, 32 840 890 B.
+  - Artefakt `reports-chain` außerhalb des Repos gelesen.
+- [x] SD16 und CLAUDE.md (hier), Format-Addendum und TASKS-Zeile (App-Repo, P1; Branch `docs/sd-d-surface`, Merge
+  `d6af2ca` nach App-`main`)
+- [x] Handtest-Erwartung wie oben festgehalten; die Prüfung am Download mit v0.10.1 steht im Release-Schritt
+- [x] Abnahme Martin (12.12.2026), Merge `--no-ff` nach `main`
 
 ### [ ] SD-E Hub-Pools: Port Tressler in Tin 56.000 und Tungsten 50.250 (Branch `feat/sd-e-hub-pools`)
 
 Daten-Override mit Herkunft (Scan Martin 09.12.2026), keine allgemeine Regel. `hauling-templates.json` bleibt
 Schema 1. Golden: alle anderen Pools bitgleich.
+
+**Kandidat für eine dritte Override-Zeile (aus SD-D, Freigabe 12.12.2026):** Der Pickup-Pool von Junior Small 59.750
+Agricultural Supplies (`HaulCargo_Multi2ToSingle_Processed_AgriculturalSupplies_Stanton4_SmallGrade`) nennt Calliope
+nicht. Das Spiel bot Pickups an Rayari Anvik/Kaltag (Calliope) an. Mit dem App-Fix (`surface[]`, Pool über Parent)
+passen sie trotzdem nicht. Martin entscheidet beim SD-E-Start anhand von `scans.log`. Das ist kein Auslöser für eine
+Regel.
 
 ### [ ] Release `ships-2026.12.1`
 
@@ -881,7 +967,11 @@ und Martins Merge veröffentlicht. Keine neuen Felder in den Schiffsdateien. Not
 - zwei Pools;
 - Id-Wechsel upstream.
 
-Prüfung am Download mit App v0.10.1. Danach App-Seite: Pin-Bump im nächsten App-Release.
+Prüfung am Download mit App v0.10.1, mit der Handtest-Erwartung aus SD-D:
+- Rayari/Shubin ohne Mond bleiben none.
+- Ein Scan mit HDMS-Lathan oder einem Comm Array bleibt beim selben Planetary-Template.
+
+Danach App-Seite: Pin-Bump im nächsten App-Release.
 
 ---
 
