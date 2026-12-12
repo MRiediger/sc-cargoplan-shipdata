@@ -947,16 +947,65 @@ Templates hat eine Position“. Hinweis aus SD-A: Der Hauling-Commit `997c6a2e22
 - [x] Handtest-Erwartung wie oben festgehalten; die Prüfung am Download mit v0.10.1 steht im Release-Schritt
 - [x] Abnahme Martin (12.12.2026), Merge `--no-ff` nach `main`
 
-### [ ] SD-E Hub-Pools: Port Tressler in Tin 56.000 und Tungsten 50.250 (Branch `feat/sd-e-hub-pools`)
+### [x] SD-E Hub-Pools: Port Tressler in Tin 56.000 und Tungsten 50.250, Calliope in Agri 59.750 (Branch `feat/sd-e-hub-pools`, SD17; Plan freigegeben 12.12.2026, `docs/plans/SD-E-hub-pools.md`)
 
-Daten-Override mit Herkunft (Scan Martin 09.12.2026), keine allgemeine Regel. `hauling-templates.json` bleibt
-Schema 1. Golden: alle anderen Pools bitgleich.
+Ursprünglicher Text: Daten-Override mit Herkunft (Scan Martin 09.12.2026), keine allgemeine Regel.
+`hauling-templates.json` bleibt Schema 1. Golden: alle anderen Pools bitgleich. Dazu aus SD-D: Calliope als Kandidat
+für eine dritte Zeile, Entscheidung Martin anhand von `scans.log`.
 
-**Kandidat für eine dritte Override-Zeile (aus SD-D, Freigabe 12.12.2026):** Der Pickup-Pool von Junior Small 59.750
-Agricultural Supplies (`HaulCargo_Multi2ToSingle_Processed_AgriculturalSupplies_Stanton4_SmallGrade`) nennt Calliope
-nicht. Das Spiel bot Pickups an Rayari Anvik/Kaltag (Calliope) an. Mit dem App-Fix (`surface[]`, Pool über Parent)
-passen sie trotzdem nicht. Martin entscheidet beim SD-E-Start anhand von `scans.log`. Das ist kein Auslöser für eine
-Regel.
+**Präzisierung in der Planphase, ratifiziert durch Freigabe (12.12.2026):**
+1. **Mechanik:** `tools/hauling-overrides.json`, eine Zeile je Template mit `origin`, angewandt nach `normalize`, vor
+   der Alias-Tabelle, nur hinzufügend. Hauling-Stopp (K2) bei Zeile ohne Herkunft/Seite oder unbekanntem Feld; Hinweis
+   bei verschwundenem Template, schon vorhandenem Namen, anderem `debugName`. Kein App-Commit.
+2. **Herkunft** = `scans.log` vom **10.12.2026** mit Zeile und Zeitstempel (die Scans sind vom 10.12., nicht 09.12.).
+3. **Nur Pickup** bei Tungsten: Dropoff P24 bleibt, kein Scan liefert dorthin.
+4. **Calliope nur `7548fb6f`** (Option 1 nach dem Befund unten). **Regel 2 geschärft:** ein Override auf eine Seite,
+   die leer ist oder nur durch Drops leer würde, ist ein Hauling-Stopp – `[]` heißt in der App Hub bzw. jeder Ort
+   (App-D121).
+
+**Befund** (Quelle `997c6a2`, Templates gleich `ships-2026.12`; `scans.log` und `routes.json` nur lokal gelesen):
+
+| Zeile | Vertrag | Template | betroffene Seite | Ergebnis |
+|---|---|---|---|---|
+| 783 | Junior Direct Medium 56.000 Tin, „Collect Tin from Port Tressler.“ | `b54e97d4` | Pickup P24 (21 Orte, ohne Port Tressler) | **+ Port Tressler** |
+| 1090 | Rookie Direct XS 50.250 Tungsten, „Collect Tungsten from Port Tressler.“ | `c538a943` | Pickup P24 | **+ Port Tressler** |
+| 1470 | Junior Small 59.750 Agri, Pickup Rayari Anvik/Kaltag (Calliope) | `7548fb6f` | Pickup P24 (ohne Calliope) | **+ Calliope** |
+| 400 | Junior Small 59.750 Quartz/Corundum, Pickup SMCa-6/-8 | `8b9cf4a8` | Pickup: nur „The cave can only be accessed on foot.“ (Drop) → `[]` | bleibt leer (Backlog) |
+| 608 | Member Small 123.500 Fuel/Ammo, Dropoff vier Calliope-Orte | `a5a8a3ce` | Dropoff: nur der Höhlen-Satz → `[]` | bleibt leer (Backlog) |
+| 835 | Experienced Small 123.500 Ice/Food, Dropoff vier Calliope-Orte | `ba8cf0ca` (nicht `2bcea7b0`: 6 Orte ohne Calliope) | Dropoff: nur der Höhlen-Satz → `[]` | bleibt leer (Backlog) |
+| 1347 | Experienced Small 163.750 Waste/Scrap, Pickup vier Calliope-Orte | `e4ada47c` | Pickup: nur der Höhlen-Satz → `[]` | bleibt leer (Backlog) |
+
+- Die vier Höhlen-Templates sind in v0.10.1 heute **zugeordnet**: eine leere Pool-Seite ist eine Wildcard
+  (`TemplateMatch.cs:174`). Ein Override `Calliope` hätte 400 und 1347 (Collect-Zeilen ohne Mond) zu none gemacht und
+  Loop-Zeilen Port Tressler ⇄ Calliope ohne Scan erzeugt (SD17, Gegenargument).
+- P24 steht in 30 Templates; vorher nannte keines Port Tressler oder Calliope.
+- Tests: rot `15 failed, 58 passed` (nur fehlender Code und die fehlende Datei), dann grün. Komplett lokal
+  `317 passed, 22 skipped` (vorher 302/22).
+- Golden lokal (Quelle `997c6a2` gespeichert, 0 Abrufe): 587 Templates, **genau 3 geändert**, nur `pickupPool`, nur um
+  den Namen, nichts entfernt; `positions[]` 167 und `surface[]` 306 bitgleich; 0 Lücken, 0 Probleme. Port Tressler nur
+  in `b54e97d4`/`c538a943`, Calliope nur in `7548fb6f`.
+
+**Erwartung für den Handtest** (Release-Schritt, Download mit App v0.10.1, Martins `routes.json`):
+- Tin 56.000 und Tungsten 50.250: **none → zugeordnet**.
+- Agri 59.750: bleibt none bis App-Punkt 4 (Collect-Zeilen ohne Mond).
+- Die vier Höhlen-Templates bleiben zugeordnet.
+
+**Akzeptanz:**
+- [x] Tests zuerst rot (Override, Regel 2 mit Höhlen-Vorbild, Herkunft, Hinweise, Stage, Datentest), dann grün
+- [x] `tools/hauling-overrides.json` mit 3 Zeilen, Herkunft je Zeile
+- [x] Golden: genau diese 3 Templates geändert, nur Pickup um den Namen; alle übrigen Pools und `positions.json`
+  bitgleich (lokal)
+- [x] Dry-Run grün bis auf den bekannten Stopp 600i EE, Link zum Lauf: [48984409691](https://github.com/MRiediger/sc-cargoplan-shipdata/actions/runs/48984409691)
+  auf `0a70ddb` (12.12.2026), Quelle `997c6a2`. pytest `339 passed`. `hauling-templates`: 587, „3 pool overrides
+  applied“, 0 Hinweise. `hauling-positions`: 104 Orte aus Pools (SD-D-Lauf 102: Port Tressler und Calliope jetzt
+  genannt), 167 Positionen, 306 Oberflächenorte, 0 Lücken. `hauling-verify` 0 Probleme. `hauling-diff` gegen
+  `ships-2026.12`: Templates 0 neu/weg/Reward, `otherwiseChanged` 3, gleich 584; Orte und Oberfläche wie im SD-D-Lauf
+  48961558620 (10 neu, 28 verschoben; 306 neu). `positions.json` 125540 Bytes wie im SD-D-Lauf, der SHA unterscheidet
+  sich nur durch `source.fetchedAt`. `hauling-templates.json` 570973 → 571031 Bytes. Einziger Stopp: 600i EE
+  (`judge orig-600i-executive-edition`); release --dry-run 107 Assets, nichts hochgeladen.
+- [x] SD17, CLAUDE.md, TASKS.md (Backlog Höhlen-Templates)
+- [x] Handtest-Erwartung festgehalten; die Prüfung am Download mit v0.10.1 im Release-Schritt
+- [x] Abnahme Martin 12.12.2026, Merge `--no-ff` nach `main`
 
 ### [ ] Release `ships-2026.12.1`
 
@@ -964,12 +1013,14 @@ Dispatch ohne Dry-Run im Dezember (Version automatisch, SD-A Befund 7). Wegen de
 und Martins Merge veröffentlicht. Keine neuen Felder in den Schiffsdateien. Notes:
 - Hyūn einmal (aus SD-C: wer `hy_n` gewählt hat, fällt einmal auf die Hull A zurück, App-D137);
 - Rayari/Shubin;
-- zwei Pools;
+- drei Pool-Overrides (Port Tressler in Tin und Tungsten, Calliope in Agri; SD17);
 - Id-Wechsel upstream.
 
-Prüfung am Download mit App v0.10.1, mit der Handtest-Erwartung aus SD-D:
+Prüfung am Download mit App v0.10.1, mit den Handtest-Erwartungen aus SD-D und SD-E:
 - Rayari/Shubin ohne Mond bleiben none.
 - Ein Scan mit HDMS-Lathan oder einem Comm Array bleibt beim selben Planetary-Template.
+- Tin 56.000 und Tungsten 50.250 von none zu zugeordnet; Agri 59.750 bleibt none; die vier Höhlen-Templates auf
+  Calliope bleiben zugeordnet.
 
 Danach App-Seite: Pin-Bump im nächsten App-Release.
 
@@ -1026,6 +1077,7 @@ Konsolidiert in T12.6b (19.11.2026). Jede Zeile: **was** – Anlass – Herkunft
 - **`NOTICE.md` in `files`** des Manifests (heute nur ZIP-Inhalt; `NOTICE.md` ist Asset ohne Hash im Vertrag). H1 war eine Formatänderung, hat es aber nicht gebaut: die Reader von App-v0.6.0/v0.7.0 lassen in `files` nur `outlines.json` und `ships/**` zu. – **Anlass:** ein App-Release, dessen Reader `NOTICE.md` in `files` akzeptiert. – T12.6b R4, H1
 - **Hauling-Quelle API statt Rohrepo:** `fetch` über `api.star-citizen.wiki` (Muster `routing-fetches/fetch-hauling.ps1`; Liste per `meta.last_page`, Detail je UUID, Duplikate über Seitengrenzen beachten). – **Anlass:** `scunpacked-data` hängt einen Build hinter der API oder verschwindet. – H1 (S-H0)
 - **Alias-Einträge aus Spielkenntnis prüfen** (7 mit `note` „check“ in `tools/hauling-aliases.json`). – **Anlass:** ein Scan in T13.3 zeigt einen anderen Ort. – H1
+- **Vier Höhlen-Templates auf Calliope** (`8b9cf4a8`, `a5a8a3ce`, `ba8cf0ca`, `e4ada47c`): die Calliope-Seite trägt in der Quelle nur „The cave can only be accessed on foot.“ (Drop) und ist leer; das Spiel bietet Rayari Anvik/Kaltag und Shubin SMCa-6/-8 an (`scans.log` 10.12.2026, Zeilen 400, 608, 835, 1347). Leer ist heute die funktionierende Wildcard; füllen ginge nur mit geänderter Regel 2 (SD17) und ist eine eigene Entscheidung, nicht automatisch. – **Anlass:** App-Punkt 4 gebaut (`surface[]` einlesen, `InPools` über den Parent). – SD-E
 - **Holo-Formatwechsel** = `holo.formatVersion` hochzählen + SD-Eintrag, **kein** `schemaVersion`-Bump (SD13). – **Anlass:** ein neues Holo-Format. – App-T12.4 R1
 
 **Repo und Abläufe**

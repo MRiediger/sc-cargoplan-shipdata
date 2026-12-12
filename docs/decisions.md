@@ -241,3 +241,53 @@ Architekturentscheidungen der Schiffsdaten-Pipeline mit ihren Abwägungen, numme
       verschoben), 0 weg oder umbenannt.
     - `surface[]` 306 (Stanton 265, Pyro 41).
     - 0 Probleme, 125 417 B.
+
+## SD17 – Pool-Overrides mit Herkunft je Zeile (SD-E)
+
+- **Kontext:** App v0.10.1, Gate B23: Zwei Verträge bietet das Terminal an Port Tressler an, ihr Pickup-Pool nennt nur
+  Orte auf microTech (P24, 21 Orte samt MIC-L1…L5): Junior Direct Medium 56.000 Tin (`b54e97d4`) und Rookie Direct XS
+  50.250 Tungsten (`c538a943`). Die App-Regel „leere Pool-Seite = Hub“ (App-D121) greift nicht, die Seite ist nicht
+  leer. Dazu Junior Small 59.750 Agricultural Supplies (`7548fb6f`): Abholung an Rayari Anvik/Kaltag auf Calliope, P24
+  ohne Calliope. Belege: `scans.log` Martin vom 10.12.2026, Zeilen 783, 1090, 1470. P24 steht in 30 Templates; kein
+  Template nannte Port Tressler oder Calliope. Es gab nur die Alias-Tabelle (Name → Starmap, `drop`), keinen
+  Mechanismus, einem Pool einen Ort hinzuzufügen.
+- **Optionen:**
+  - Override pro Template in einer eigenen Tabelle, mit Herkunft.
+  - Regel „LEO-Hub in jeden Planetary-Pool“: 62 Phantomverträge an Everus (App-D136-Gegenargument), A4.
+  - Override am Pool P24: wirkte auf 30 Templates, für die es keinen Beleg gibt.
+  - Nichts tun, bis die Quelle nachzieht: die Verträge bleiben none.
+- **Entscheidung (Martin, 12.12.2026, Startprompt §5 und Freigabe SD-E):**
+  - **`tools/hauling-overrides.json`**, eine Zeile je Template: `uuid` (`debugName` für Menschen), `pickupPool`
+    und/oder `dropoffPool` mit den Namen, `origin` (Pflicht). Angewandt nach `normalize`, **vor** der Alias-Tabelle,
+    die dann sortiert und die Namen wie jeden anderen auflöst (ein unbekannter Name ist eine Lücke). Nur hinzufügen,
+    nie entfernen. `hauling-templates.json` bleibt Schema 1, keine neuen Felder.
+  - **Hauling-Stopp (K2)**, kein Release-Stopp: eine Zeile ohne `origin` oder Seite, mit unbekanntem Feld, oder für
+    eine Seite, die **leer ist oder nur durch Drops leer würde**. `[]` heißt in der App Hub bzw. jeder Ort (D121), ein
+    Name dort änderte die Bedeutung der Seite.
+  - **Hinweis**, kein Stopp: Template weg, Name schon im Pool, anderer `debugName`. Die Zeile kann dann gehen.
+  - Summary `hauling-templates`, `hauling.json` (`overrides`, `counts.overrides`) und Changelog („Pool overrides“ mit
+    Herkunft) nennen jede angewandte Zeile.
+  - **Drei Zeilen:** Port Tressler im Pickup von Tin und Tungsten, Calliope im Pickup von Agri. Tungstens Dropoff
+    bleibt (kein Beleg).
+  - **Die vier Höhlen-Templates auf Calliope bleiben leer** (Option 1, Martin): `8b9cf4a8`, `a5a8a3ce`, `ba8cf0ca`,
+    `e4ada47c`. Ihre Calliope-Seite trägt in der Quelle nur „The cave can only be accessed on foot.“ (Drop), also
+    `[]`. Leer ist dort der ehrliche Quellstand und in v0.10.1 die funktionierende Wildcard.
+  - Keine Regel. Auslöser, über eine nachzudenken: ein dritter Fall derselben Ursache.
+- **Gegenargument:**
+  - Handgepflegte Daten neben der Quelle: zieht CIG oder die Quelle nach, bleibt die Zeile stehen, bis jemand den
+    Hinweis liest. Ein verschwundenes Template ist nur ein Hinweis, kein Stopp.
+  - Die Calliope-Zeile wirkt erst mit dem App-Punkt „`surface[]` einlesen, `InPools` über den Parent“. Die
+    Collect-Zeilen nennen den Mond nicht, also bleibt der Agri-Scan mit v0.10.1 none.
+  - Hätte SD-E auch die vier Höhlen-Templates mit Calliope gefüllt (Option 2), wäre das eine **Regression** in v0.10.1
+    gewesen: Junior Small 59.750 Quartz/Corundum und Experienced Small 163.750 Waste/Scrap (Collect-Zeilen ohne Mond,
+    heute dank leerer Seite zugeordnet) wären none geworden, dazu neue Loop-Zeilen Port Tressler ⇄ Calliope ohne
+    Scan. Die geschärfte Regel 2 schließt das aus.
+- **Konsequenz:**
+  - Code: `templates.override` (`Overridden`), `stage` lädt `tools/hauling-overrides.json` (Pflichtdatei),
+    `diff.override_lines`. Name mit dem Präfix der Alias-Tabelle; `overrides.json` im Wurzelordner bleibt die
+    Transform-Tabelle der Schiffe (A1: kein zweiter Mechanismus, ein anderer Gegenstand).
+  - Kein App-Commit: das Format ändert sich nicht; Changelog und Notes des Data-Release nennen die Zeilen.
+  - Lokal gemessen auf `997c6a2`: 587 Templates, genau 3 geändert (nur `pickupPool`, nur um den Namen),
+    `positions[]` 167 und `surface[]` 306 bitgleich, 0 Lücken, 0 Probleme. Port Tressler nur in `b54e97d4` und
+    `c538a943`, Calliope nur in `7548fb6f`.
+  - Backlog: die vier Höhlen-Templates, Auslöser App-Punkt 4; auch dann ist das Füllen eine eigene Entscheidung.

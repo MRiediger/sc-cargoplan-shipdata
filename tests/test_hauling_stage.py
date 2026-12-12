@@ -58,10 +58,14 @@ def saved(tmp: Path, contracts: list[dict] = CONTRACTS, sm: dict | None = STARMA
     return d
 
 
-def setup(tmp: Path, previous: Path | None = None, aliases: dict = ALIASES) -> tuple:
+NO_OVERRIDES = {'schemaVersion': 1, 'overrides': []}
+
+
+def setup(tmp: Path, previous: Path | None = None, aliases: dict = ALIASES, overrides: dict = NO_OVERRIDES) -> tuple:
     tmp.mkdir(parents=True, exist_ok=True)
     p = paths(tmp)
     write_json(p.root / 'tools' / 'hauling-aliases.json', aliases)
+    write_json(p.root / 'tools' / 'hauling-overrides.json', overrides)
     workflow.save_json(p.w('previous.json'), {'tag': 'ships-2026.11.1', 'nextVersion': 'ships-2026.11.2', 'latestFlag': []})
     folder = previous or release_folder(tmp / 'prev', 'ships-2026.11.1')
     shutil.copytree(folder, p.w('previous-release'))
@@ -208,6 +212,52 @@ def test_a_surface_name_that_is_also_a_position_is_a_hauling_stop_not_a_release_
     assert (s['status'], s['kind']) == ('failed', 'verify') and 'stanton Twin Base' in s['reason']
     assert not (p2.w('hauling') / check.POSITIONS_FILE).exists()
     assert stage.release_files(p2, p2.w('previous-release'))[1] == 'carried'
+
+
+# ---------------------------------------------------------------- SD-E (SD17): pool overrides
+
+def overrides(*rows: dict) -> dict:
+    return {'schemaVersion': 1, 'overrides': list(rows)}
+
+
+ADD_EVERUS = {'uuid': 'u1', 'debugName': 'HaulCargo_AToB_RefinedOre_Quartz_Stanton1_SmallGrade',
+              'pickupPool': ['Everus Harbor'], 'origin': 'Scan Martin 10.12.2026, scans.log line 1 (2026-12-10T10:00:00Z)'}
+
+
+def test_a_good_run_applies_the_overrides_and_names_them_in_summary_status_and_changelog(tmp_path: Path) -> None:
+    p, log = setup(tmp_path, overrides=overrides(ADD_EVERUS))
+    assert stage.hauling_stage(p, log, saved(tmp_path)) == 0
+    s = status(p)
+    assert s['status'] == 'ok' and s['counts']['overrides'] == 1
+    assert [(o['uuid'], o['side'], o['added']) for o in s['overrides']] == [('u1', 'pickupPool', ['Everus Harbor'])]
+    t = json.loads((p.w('hauling') / check.TEMPLATES_FILE).read_text(encoding='utf-8'))
+    assert t['templates'][0]['pickupPool'] == ['Everus Harbor', 'HUR-L1 Green Glade Station']
+    assert t['templates'][1]['pickupPool'] == ['Checkmate'] and t['templates'][1]['dropoffPool'] == []
+    assert '1 pool override applied' in said(p, 'hauling-templates')['found']
+    text = p.w('hauling-changelog.md').read_text(encoding='utf-8')
+    assert '**Pool overrides:** 1 applied' in text and 'scans.log line 1' in text
+
+
+def test_an_override_on_a_side_only_drops_empty_is_a_hauling_stop_not_a_release_stop(tmp_path: Path) -> None:
+    """Rule 2 (sharpened): u2's drop-off holds only 'Lobby' (a drop), as the cave templates on Calliope hold only the
+    cave sentence. K2: failed, exit 0, the last files carried."""
+    p, log = setup(tmp_path)
+    stage.hauling_stage(p, log, saved(tmp_path))
+    prev = with_hauling(tmp_path, p.w('hauling'))
+    cave = {'uuid': 'u2', 'dropoffPool': ['Everus Harbor'], 'origin': 'Scan Martin 10.12.2026, scans.log line 2'}
+    p2, log2 = setup(tmp_path / 'b', previous=prev, overrides=overrides(cave))
+    assert stage.hauling_stage(p2, log2, saved(tmp_path / 'b')) == 0
+    s = status(p2)
+    assert (s['status'], s['kind']) == ('failed', 'verify') and 'D121' in s['reason'] and 'u2' in s['reason']
+    assert not (p2.w('hauling') / check.TEMPLATES_FILE).exists()
+    assert stage.release_files(p2, p2.w('previous-release'))[1] == 'carried'
+
+
+def test_an_override_name_without_a_position_is_a_gap(tmp_path: Path) -> None:
+    p, log = setup(tmp_path, overrides=overrides({**ADD_EVERUS, 'pickupPool': ['Nowhere Station']}))
+    assert stage.hauling_stage(p, log, saved(tmp_path)) == 0
+    s = status(p)
+    assert (s['status'], s['kind']) == ('failed', 'gap') and [g['name'] for g in s['gaps']] == ['Nowhere Station']
 
 
 def with_hauling(tmp: Path, files: Path, corrupt: bool = False) -> Path:

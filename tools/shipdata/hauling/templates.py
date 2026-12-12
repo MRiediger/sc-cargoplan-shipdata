@@ -9,6 +9,7 @@ Field origin (S-H0: equal to api.star-citizen.wiki for all 1,843 hauling UUIDs o
 Nothing is estimated (V8): a leg without an SCU band (MaxScu 0, the API's min_scu null), a container size outside the
 set, or a form without a stop count leaves the template out with its reason."""
 import re
+from dataclasses import dataclass, field
 
 PREFIXES = ('HaulCargo_', 'RedWind_Pyro_')
 CONTRACTORS = {'Covalex Independent Contractors': 'covalex', 'Red Wind Linehaul': 'redWind'}
@@ -131,3 +132,58 @@ def legs_as_expected(tpl: dict) -> bool:
     """K2: the leg count the dump shows for nearly all templates, min(stops x distinct commodities, 4). A hint in the
     changelog when it does not hold - never a loader rule."""
     return len(tpl['legs']) == min(tpl['stops'] * len({x['commodity'] for x in tpl['legs']}), 4)
+
+
+# ---------------------------------------------------------------- SD17: pool overrides (tools/hauling-overrides.json)
+
+SIDES = ('pickupPool', 'dropoffPool')
+ROW_FIELDS = {'uuid', 'debugName', 'origin', *SIDES}
+
+
+@dataclass
+class Overridden:
+    templates: list[dict]
+    applied: list[dict] = field(default_factory=list)
+    hints: list[str] = field(default_factory=list)
+    problems: list[str] = field(default_factory=list)
+
+
+def override(kept: list[dict], rows: list[dict], aliases: dict[str, dict]) -> Overridden:
+    """SD17: places the game offers that the source's pool lacks, added per template before the alias table (which then
+    sorts the pool and resolves the names like any other). Adds, never removes. A problem (the hauling stop, K2): a row
+    without origin or side, with an unknown field, or for a side that is empty or that only drops would empty - [] is the
+    hub or any place in the app (D121), a name there would change what the side means. A hint (the row can go): the
+    template is gone, the pool has the name already, the source calls the template by another debugName."""
+    out = Overridden(list(kept))
+    at = {t['uuid']: i for i, t in enumerate(kept)}
+    for row in rows:
+        what = f"override {str(row.get('uuid'))[:8]} ({row.get('debugName') or 'no debugName'})"
+        sides = [k for k in SIDES if k in row]
+        unknown = sorted(set(row) - ROW_FIELDS)
+        if (not isinstance(row.get('uuid'), str) or not isinstance(row.get('origin'), str) or not row['origin'].strip()
+                or not sides or unknown
+                or any(not isinstance(row[k], list) or not row[k] or not all(isinstance(n, str) and n for n in row[k])
+                       for k in sides)):
+            out.problems.append(f"{what}: a row needs uuid, origin and a non-empty pickupPool or dropoffPool list"
+                                + (f", nothing else (unknown: {', '.join(unknown)})" if unknown else ''))
+            continue
+        i = at.get(row['uuid'])
+        if i is None:
+            out.hints.append(f'{what}: the template is gone from the source - remove the line')
+            continue
+        t = dict(out.templates[i])
+        if row.get('debugName') and row['debugName'] != t['debugName']:
+            out.hints.append(f"{what}: the source calls it {t['debugName']} now")
+        for k in sides:
+            if all('drop' in aliases.get(n, {}) for n in t[k]):
+                out.problems.append(f"{what}: its {k} is empty or only drops would empty it - [] is the hub or any place "
+                                    'in the app (D121), an override there would change what the side means')
+                continue
+            out.hints += [f'{what}: upstream has {n} now - remove it from the line' for n in row[k] if n in t[k]]
+            added = [n for n in row[k] if n not in t[k]]
+            if added:
+                t[k] = sorted({*t[k], *added})
+                out.applied.append({'uuid': t['uuid'], 'debugName': t['debugName'], 'title': t['title'],
+                                    'reward': t['reward'], 'side': k, 'added': added, 'origin': row['origin']})
+        out.templates[i] = t
+    return out

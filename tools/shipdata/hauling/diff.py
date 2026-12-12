@@ -50,10 +50,24 @@ def surface_line(s: dict | None) -> list[str]:
             *[f"- moved {r['name']} by {r['metres']:.0f} m" for r in s['moved'][:20]]]
 
 
+def override_lines(applied: list[dict]) -> list[str]:
+    """The changelog's line for the pool overrides of tools/hauling-overrides.json (SD17), each with its origin; none
+    without them."""
+    if not applied:
+        return []
+    side = {'pickupPool': 'pickup', 'dropoffPool': 'drop-off'}
+
+    def one(o: dict) -> str:
+        reward = f" ({o['reward']:,} aUEC)" if o['reward'] else ''
+        return f"- {o['title']}{reward}, {side[o['side']]}: + {', '.join(o['added'])} - {o['origin']}"
+    return [f"**Pool overrides:** {len(applied)} applied (`tools/hauling-overrides.json`), places the game offers that "
+            'the source lacks:', *map(one, applied)]
+
+
 def changelog(d: dict | None, *, legs_off: int, excluded: dict[str, int], dropped: int,
-              carried: tuple[str, str] | None) -> str:
+              carried: tuple[str, str] | None, overrides: list[dict] | None = None) -> str:
     """The hauling paragraph of the release notes (Markdown). carried: (tag, reason) when this release carries the
-    last release's files because the hauling job failed (K2)."""
+    last release's files because the hauling job failed (K2). overrides: templates.override's applied rows (SD17)."""
     if carried is not None:
         tag, reason = carried
         return (f'**Hauling data:** carried forward unchanged from {tag} - this run\'s hauling job failed ({reason}); '
@@ -69,6 +83,7 @@ def changelog(d: dict | None, *, legs_off: int, excluded: dict[str, int], droppe
              *[f"- renamed {r['old']} → {r['new']}" for r in p['renamed'][:20]],
              *[f"- moved {r['name']} by {r['metres']:.0f} m" for r in p['moved'][:20]],
              *surface_line(d.get('surface')),
+             *override_lines(overrides or []),
              f"Hints: {legs_off} templates whose leg count is not min(stops × commodities, 4) (K2); {dropped} pool names "
              'dropped by the alias table (V6); left out: '
              + (', '.join(f'{k} {v}' for k, v in sorted(excluded.items(), key=lambda kv: (-kv[1], kv[0]))) or 'none') + '.']

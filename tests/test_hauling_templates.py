@@ -1,8 +1,10 @@
 """A raw contract (scunpacked-data contracts/<uuid>.json) -> a template of schema 1, or the reason it is left out
 (H1, sc-cargoplan/docs/hauling-data-format.md with the addenda V1-V4, V6, V8, K2 of the approval)."""
+import json
+
 import pytest
 
-from conftest import contract, order
+from conftest import TOOLS, contract, order
 from shipdata.hauling import templates as t
 
 
@@ -121,3 +123,74 @@ def test_the_leg_count_hint_is_min_of_stops_times_commodities_and_4(shape: str, 
     """K2: a hint in the changelog, not a loader rule."""
     tpl = {'shape': shape, 'stops': stops, 'legs': [{'commodity': c} for c in legs]}
     assert t.legs_as_expected(tpl) is expected
+
+
+# ---------------------------------------------------------------- SD-E (SD17): pool overrides with their origin
+
+P24 = ['Clio', 'MIC-L1 Shallow Frontier Station', 'New Babbage']
+DROPS = {'Lobby': {'drop': 'placeholder'}, 'The cave can only be accessed on foot.': {'drop': 'a sentence'}}
+TIN = 'HaulCargo_AToB_RefinedOre_Tin_Stanton4_SupplyGrade'
+
+
+def tpl(uuid: str, pickup: list[str], dropoff: list[str], debug: str = TIN) -> dict:
+    return {'uuid': uuid, 'debugName': debug, 'title': 'Junior Rank - Direct Medium Cargo Haul', 'reward': 56000,
+            'pickupPool': pickup, 'dropoffPool': dropoff}
+
+
+def row(uuid: str = 'tin', origin: str | None = 'Scan Martin 10.12.2026, scans.log line 783', **sides: object) -> dict:
+    r = {'uuid': uuid, 'debugName': TIN, **(sides or {'pickupPool': ['Port Tressler']})}
+    return r if origin is None else {**r, 'origin': origin}
+
+
+def test_an_override_adds_its_place_to_the_side_and_leaves_every_other_template_as_it_was() -> None:
+    kept = [tpl('tin', P24, ['New Babbage']), tpl('other', P24, ['New Babbage'])]
+    before = json.loads(json.dumps(kept))
+    got = t.override(kept, [row()], DROPS)
+    assert got.problems == [] and got.hints == []
+    assert got.templates[0]['pickupPool'] == ['Clio', 'MIC-L1 Shallow Frontier Station', 'New Babbage', 'Port Tressler']
+    assert got.templates[0]['dropoffPool'] == ['New Babbage']
+    assert got.templates[1] == before[1] and kept == before          # golden: the rest as it was, the input untouched
+    assert got.applied == [{'uuid': 'tin', 'debugName': TIN, 'title': 'Junior Rank - Direct Medium Cargo Haul',
+                            'reward': 56000, 'side': 'pickupPool', 'added': ['Port Tressler'],
+                            'origin': 'Scan Martin 10.12.2026, scans.log line 783'}]
+
+
+@pytest.mark.parametrize('pool', [[], ['The cave can only be accessed on foot.'],
+                                  ['Lobby', 'The cave can only be accessed on foot.']],
+                         ids=['empty', 'a cave sentence only', 'drops only'])
+def test_an_override_on_a_side_that_is_empty_or_only_drops_would_empty_is_a_problem(pool: list[str]) -> None:
+    """Rule 2 (sharpened, 12.12.2026): [] is the hub or any place in the app (D121). Pattern: the four cave templates
+    on Calliope (8b9cf4a8 ...), whose side holds only 'The cave can only be accessed on foot.'."""
+    kept = [tpl('cave', pool, [])]
+    got = t.override(kept, [row('cave', pickupPool=['Calliope'])], DROPS)
+    assert len(got.problems) == 1 and 'pickupPool' in got.problems[0] and 'D121' in got.problems[0]
+    assert got.applied == [] and got.templates == kept
+
+
+@pytest.mark.parametrize('bad', [row(origin=None), row(origin='  '), {'uuid': 'tin', 'origin': 'x'},
+                                 row(pickupPool=[]), row(pickupPools=['Port Tressler']), row(pickupPool='Port Tressler')],
+                         ids=['no origin', 'blank origin', 'no side', 'empty side', 'unknown field', 'not a list'])
+def test_a_row_without_origin_or_side_or_with_an_unknown_field_is_a_problem(bad: dict) -> None:
+    got = t.override([tpl('tin', P24, ['New Babbage'])], [bad], DROPS)
+    assert len(got.problems) == 1 and got.applied == []
+
+
+def test_a_gone_template_a_name_the_pool_has_and_another_debug_name_are_hints() -> None:
+    kept = [tpl('tin', [*P24, 'Port Tressler'], ['New Babbage'], debug=TIN + '2')]
+    got = t.override(kept, [row(), row('gone')], DROPS)
+    assert got.problems == [] and got.applied == [] and got.templates == kept
+    assert any('upstream has Port Tressler now' in h for h in got.hints)
+    assert any(TIN + '2' in h for h in got.hints)
+    assert any('gone' in h and 'remove the line' in h for h in got.hints)
+
+
+def test_the_override_table_holds_the_three_rows_of_sd_e_each_with_its_origin() -> None:
+    """Data test (SD-E): Port Tressler for Tin 56,000 and Tungsten 50,250, Calliope for Agricultural Supplies 59,750,
+    pickup only, every row with its scans.log line and time; the four cave templates on Calliope stay out (backlog)."""
+    doc = json.loads((TOOLS / 'hauling-overrides.json').read_text(encoding='utf-8'))
+    assert doc['schemaVersion'] == 1
+    got = {(r['uuid'][:8], k, tuple(r[k])) for r in doc['overrides'] for k in ('pickupPool', 'dropoffPool') if k in r}
+    assert got == {('b54e97d4', 'pickupPool', ('Port Tressler',)), ('c538a943', 'pickupPool', ('Port Tressler',)),
+                   ('7548fb6f', 'pickupPool', ('Calliope',))}
+    assert all('scans.log line' in r['origin'] and '2026-12-10T' in r['origin'] for r in doc['overrides'])
+    assert not {'8b9cf4a8', 'a5a8a3ce', 'ba8cf0ca', 'e4ada47c'} & {r['uuid'][:8] for r in doc['overrides']}
