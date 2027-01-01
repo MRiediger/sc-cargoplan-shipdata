@@ -1,104 +1,97 @@
 {
- "date": "2026-12-12",
- "runId": "48992205452",
- "runUrl": "https://github.com/MRiediger/sc-cargoplan-shipdata/actions/runs/48992205452",
- "event": "workflow_dispatch",
+ "date": "2027-01-01",
+ "runId": "53141912966",
+ "runUrl": "https://github.com/MRiediger/sc-cargoplan-shipdata/actions/runs/53141912966",
+ "event": "schedule",
  "result": "gate-red",
  "line": "gate red: 1 ship differ unexpectedly (hy_n)",
- "dataVersion": "ships-2026.12.1",
+ "dataVersion": "ships-2027.01",
  "previous": "ships-2026.12",
  "counts": {
   "changed": 1,
-  "new": 0,
-  "gone": 1,
-  "holosRefreshed": 1,
-  "findings": 1,
-  "hauling": "updated"
+  "new": 3,
+  "gone": 2,
+  "holosRefreshed": 25,
+  "findings": 7,
+  "hauling": "carried"
  },
  "stages": [
   {
    "job": "chain",
    "step": "fetch",
-   "checked": "catalog from cryon.rocks, saved to /home/runner/work/sc-cargoplan-shipdata/sc-cargoplan-shipdata/cache/catalogs/2026-12-12/raw; 102 model URLs against cache/models",
-   "found": "4.10.3-LIVE.13220821, updatedAt 2026-11-24T11:06:24.037Z, 102 ships, 102 with a model; models {'cached': 101, 'fetched': 1, 'unavailable': 0}; requests: 1 API call, 1 page GET, 1 model GET; API id fields: id str 102 (GUID 102), rsiId int 100/null 2; joined with the page by className 102/102: API id = page guid 102, API rsiId = page id 100",
+   "checked": "catalog from cryon.rocks, saved to /home/runner/work/sc-cargoplan-shipdata/sc-cargoplan-shipdata/cache/catalogs/2027-01-01/raw; 104 model URLs against cache/models",
+   "found": "5.0.0-LIVE.13486822, updatedAt 2026-12-29T10:32:15.693Z, 104 ships, 104 with a model; models {'cached': 0, 'fetched': 104, 'unavailable': 0}; requests: 1 API call, 1 page GET, 104 model GET; API id fields: id str 104 (GUID 104), rsiId int 99/null 5; joined with the page by className 104/104: API id = page guid 104, API rsiId = page id 99",
    "todo": "none"
   },
   {
    "job": "chain",
    "step": "previous",
    "checked": "published data releases (2); ships-2026.12: every asset against its manifest",
-   "found": "ships-2026.12: 107 assets, 32801217 bytes, 102 holograms, ships.zip unpacked; this run releases as ships-2026.12.1",
+   "found": "ships-2026.12: 107 assets, 32801217 bytes, 102 holograms, ships.zip unpacked; this run releases as ships-2027.01",
    "todo": "none"
   },
   {
    "job": "chain",
    "step": "hauling-fetch",
-   "checked": "StarCitizenWiki/scunpacked-data at 997c6a2e221c (gh api + one tarball GET)",
-   "found": "5166 contract files, 1092 of the two naming schemes; starmap 1804 entries; game build 4.10.3-LIVE.13165946; 2 requests",
+   "checked": "StarCitizenWiki/scunpacked-data at e121b3893512 (gh api + one tarball GET)",
+   "found": "5559 contract files, 1091 of the two naming schemes; starmap 1789 entries; game build 5.0.0-LIVE.13486822; 2 requests",
    "todo": "none"
   },
   {
    "job": "chain",
    "step": "hauling-templates",
-   "checked": "1092 contracts against schema 1 (filter, both naming schemes, V8) and tools/hauling-overrides.json",
-   "found": "587 templates (covalex interstellar 16, covalex local 28, covalex planetary 189, covalex stellar 160, redWind local 6, redWind planetary 80, redWind stellar 108); left out: leg without an SCU band 273, abstract template (TEMPLATE) 153, not released 33, no area in the name 11, other contractor (Dead Saints) 8, title not in the form of its contractor 8, other contractor (Ling Family Hauling) 7, container size -1 5, form without a stop count (SingleToMulti) 3, form without a stop count (MultiToSingle) 2, mission type Hauling 1, form without a stop count (Intro) 1; 3 pool overrides applied",
+   "checked": "1091 contracts against schema 1 (filter, both naming schemes, V8) and tools/hauling-overrides.json",
+   "found": "587 templates (covalex interstellar 16, covalex local 28, covalex planetary 189, covalex stellar 160, redWind local 6, redWind planetary 80, redWind stellar 108); left out: leg without an SCU band 273, abstract template (TEMPLATE) 153, not released 33, no area in the name 10, other contractor (Dead Saints) 8, title not in the form of its contractor 8, other contractor (Ling Family Hauling) 7, container size -1 5, form without a stop count (SingleToMulti) 3, form without a stop count (MultiToSingle) 2, mission type Hauling 1, form without a stop count (Intro) 1; 3 pool overrides applied",
    "todo": "none"
   },
   {
    "job": "chain",
-   "step": "hauling-positions",
-   "checked": "pool names against the starmap and tools/hauling-aliases.json (62 entries)",
-   "found": "104 places named by pools; 167 positions (nyx 19, pyro 40, stanton 108); 306 surface places (pyro 41, stanton 265); 2354 pool names dropped (V6); 0 hints",
-   "todo": "none"
-  },
-  {
-   "job": "chain",
-   "step": "hauling-verify",
-   "checked": "the app's loader checks (K2, K3) and the pipeline's rules on both files",
-   "found": "0 problems; hauling-templates.json 571031 bytes, positions.json 125540 bytes",
-   "todo": "none"
-  },
-  {
-   "job": "chain",
-   "step": "hauling-diff",
-   "checked": "against ships-2026.12",
-   "found": "templates 0 new, 0 gone, 0 reward changed; places 10 new, 0 gone, 0 renamed, 28 moved; surface 306 new, 0 gone, 0 moved; 0 templates off the leg count (K2)",
-   "todo": "none: changed - a release even if no ship changed (SD14)"
+   "step": "hauling",
+   "checked": "run.py hauling",
+   "found": "failed (gap): 2 pool names without a position, 0 drops that empty a stellar pool: a Landing Pad's Storage in New Babbage, a Landing Pad's Storage in Orison",
+   "todo": "none for the ship data (K2): the hauling files of ships-2026.12 are carried unchanged; hauling-pr reports it with the proposed aliases"
   },
   {
    "job": "chain",
    "step": "diff",
-   "checked": "catalog 4.10.3-LIVE.13220821 (2026-11-24T11:06:24.037Z) against release ships-2026.12: manifest.json and ships.zip checked, 110 ship files without stamps, 101 models; grid order against the release's orderKeys",
-   "found": "ships: 1 changed (600i_executive_edition), 0 new (), 1 newly gone (hy_n), 7 gone before (carrack_expedition_w_c8x, carrack_w_c8x, cyclone, mole_carbon_edition, mole_talus_edition, mustang_alpha_vindicator, valkyrie_liberator_edition), 2 back (600i_executive_edition, hyun), 0 with another catalog name (), 101 same; models: 0 changed (re-export), 1 new, 1 without URL (TMBL_Cyclone), 1 unused (ANVL_Carrack_Expedition); grid order compared for 100 ships, 0 in another order, not compared for 1 (600i_executive_edition); import {'absent': 8, 'kept': 1, 'same': 99, 'updated': 2}; hauling data changed",
-   "todo": "build the changed and new models, then verify"
+   "checked": "catalog 5.0.0-LIVE.13486822 (2026-12-29T10:32:15.693Z) against release ships-2026.12: manifest.json and ships.zip checked, 110 ship files without stamps, 101 models; grid order against the release's orderKeys",
+   "found": "ships: 1 changed (600i_executive_edition), 3 new (hm6_auxilia, mfc, pelican), 2 newly gone (hy_n, mpuv_tractor), 7 gone before (carrack_expedition_w_c8x, carrack_w_c8x, cyclone, mole_carbon_edition, mole_talus_edition, mustang_alpha_vindicator, valkyrie_liberator_edition), 2 back (600i_executive_edition, hyun), 0 with another catalog name (), 100 same; models: 24 changed (re-export), 4 new, 2 without URL (ARGO_MPUV_1T, TMBL_Cyclone), 1 unused (ANVL_Carrack_Expedition); grid order compared for 97 ships, 0 in another order, not compared for 1 (600i_executive_edition); import {'absent': 9, 'created': 3, 'handcheck': 2, 'kept': 1, 'updated': 98}; hauling data unchanged or failed",
+   "todo": "build the changed and new models, then verify; import stops: galaxy, mpuv_cargo"
   },
   {
    "job": "chain",
    "step": "build",
-   "checked": "1 models (changed and new): flatten, cull, ladder 20k/30k/40k, export, outline; outlines-v2 (101 entries kept); import with the new floors",
-   "found": "1 built in 45 s, 0 without model (-), 0 failed; import {'absent': 8, 'kept': 1, 'same': 100, 'updated': 1}",
+   "checked": "26 models (changed and new): flatten, cull, ladder 20k/30k/40k, export, outline; outlines-v2 (79 entries kept); import with the new floors",
+   "found": "26 built in 1063 s, 0 without model (-), 0 failed; import {'absent': 9, 'handcheck': 2, 'kept': 1, 'same': 94, 'updated': 7}",
    "todo": "none"
   },
   {
    "job": "chain",
    "step": "verify",
-   "checked": "rules on 110 ships, 102 holograms, overrides.json (1 entries); manifest ships-2026.12.1 written and every file checked against it",
-   "found": "files equal to ships-2026.12: 108 / 111; rebuilt holograms byte-equal: 0 / 1, 0 models no longer available (-); hauling updated; merged hy_n into hyun; ids: 102 notices; 1 stops, 115 notes",
-   "todo": "PR path: judge orig-600i-executive-edition"
+   "checked": "rules on 113 ships, 105 holograms, overrides.json (1 entries); manifest ships-2027.01 written and every file checked against it",
+   "found": "files equal to ships-2026.12: 6 / 114; rebuilt holograms byte-equal: 1 / 26, 0 models no longer available (-); hauling carried; merged hy_n into hyun; ids: 101 notices; 7 stops, 125 notes",
+   "todo": "PR path: handcheck galaxy; handcheck mpuv_cargo; gone mpuv_tractor; judge anvl-auxilia; judge grin-mfc; judge misc-raptor-cargo; judge orig-600i-executive-edition"
   },
   {
    "job": "chain",
    "step": "draft",
-   "checked": "/home/runner/work/sc-cargoplan-shipdata/sc-cargoplan-shipdata/out/release against its manifest; draft ships-2026.12.1 (target 4fdedd268198), manifest.json uploaded last",
-   "found": "107 assets uploaded and checked against the manifest (manifest bb7eccfded91); 0 drafts of earlier runs deleted (-)",
+   "checked": "/home/runner/work/sc-cargoplan-shipdata/sc-cargoplan-shipdata/out/release against its manifest; draft ships-2027.01 (target 62db8246cd9f), manifest.json uploaded last",
+   "found": "110 assets uploaded and checked against the manifest (manifest 42da7c2522af); 1 drafts of earlier runs deleted (ships-2026.12.1)",
    "todo": "none: the gate renders the draft; it is published only after a green gate (or a merged PR)"
   },
   {
    "job": "gate",
    "step": "gate",
-   "checked": "ships-2026.12 and ships-2026.12.1 rendered with the same app in one job (453 s); 1 ships expected to change (data without stamps, hologram, outline)",
-   "found": "1427 pictures equal, 13 different, 13 missing, placement numbers differ for 1; unexpected: hy_n; 1 contact sheets on draft ships-2026.12.1",
+   "checked": "ships-2026.12 and ships-2027.01 rendered with the same app in one job (359 s); 28 ships expected to change (data without stamps, hologram, outline)",
+   "found": "1213 pictures equal, 266 different, 13 missing, placement numbers differ for 11; unexpected: hy_n; 6 contact sheets on draft ships-2027.01",
    "todo": "gate red: 1 ships differ unexpectedly - the contact sheet shows them first; nothing is published"
+  },
+  {
+   "job": "hauling-pr",
+   "step": "hauling-pr",
+   "checked": "2 gaps of work/hauling.json",
+   "found": "PR #3 on data/hauling-aliases (opened)",
+   "todo": "Martin: read PR #3; merge = the alias table is extended"
   }
  ]
 }
