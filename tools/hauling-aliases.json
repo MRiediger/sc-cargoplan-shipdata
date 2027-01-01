@@ -251,6 +251,14 @@
    "starmap": "Orison",
    "note": "a place inside Orison"
   },
+  "a Landing Pad's Storage in New Babbage": {
+   "uuid": "122e8057-831d-4517-a23b-0eb8382b90a2",
+   "starmap": "New Babbage"
+  },
+  "a Landing Pad's Storage in Orison": {
+   "uuid": "567f92d7-d34c-42fa-b57b-f1939d4c5f5b",
+   "starmap": "Orison"
+  },
   "a Private Landing Pad": {
    "drop": "a generic name: no single position"
   },
